@@ -1,0 +1,76 @@
+#include "Player.hpp"
+
+namespace zhamba {
+
+void Player::takeSong() {
+	const Song* s = &songs.read();
+	if (s != playingFrom)
+		engine.setSong(playingFrom = s);
+}
+
+void Player::process(const Inputs& in) {
+	Message m;
+	while (messages.pop(m)) {
+		takeSong(); // the song as it was when the key was pressed, or later
+		switch (m.type) {
+			case Message::PLAY: engine.play((PlayMode) m.a, m.b, m.c, m.d, m.e); break;
+			case Message::STOP: engine.stop(); break;
+			case Message::PREVIEW: engine.preview(m.a, m.b, m.c); break;
+			case Message::PREVIEW_OFF: engine.previewOff(m.a); break;
+			case Message::MUTE: engine.setMute(m.a); break;
+			case Message::ARM: engine.setArmed(m.a); break;
+		}
+	}
+	takeSong();
+	engine.process(in);
+	if (--viewIn <= 0) {
+		viewIn = viewEvery;
+		writeView(in);
+	}
+}
+
+void Player::writeView(const Inputs& in) {
+	View& w = views.writing();
+	w.playing = engine.isPlaying();
+	w.mode = engine.playMode();
+	w.tempo = engine.shownTempo();
+	const int reads = engine.takeRead();
+	for (int k = 0; k < 4; k++) {
+		w.in[k] = in.in[k];
+		w.patched[k] = in.patched[k];
+		if (reads >> k & 1)
+			readCount[k]++;
+		w.readCount[k] = readCount[k];
+	}
+	for (int i = 0; i < kTracks; i++) {
+		const Engine::Track& t = engine.track(i);
+		View::TrackView& v = w.tracks[i];
+		v.on = t.on && w.playing;
+		v.song = (uint8_t) t.song;
+		v.chain = (uint8_t) t.chain;
+		v.chainRow = (uint8_t) t.chainRow;
+		v.phrase = (uint8_t) t.phrase;
+		v.row = (uint8_t) t.row;
+		v.inst = (uint8_t) t.inst;
+	}
+	for (int i = 0; i < kInstruments; i++) {
+		const Engine::Voice& e = engine.voice(i);
+		View::VoiceView& v = w.voices[i];
+		for (int c = 0; c < kChannels; c++)
+			v.out[c] = e.out[c];
+		v.level = e.level;
+		v.gate = e.gate;
+		v.table = (int8_t) (e.gate ? e.table : -1);
+		v.tableRow = (int8_t) e.tableShown;
+		v.trig = e.trig;
+		for (int k = 0; k < kMods; k++) {
+			v.mod[k].time = (float) e.mod[k].t;
+			v.mod[k].released = (float) e.mod[k].rel;
+			v.mod[k].phase = (float) e.mod[k].phase;
+			v.mod[k].value = e.mod[k].value;
+		}
+	}
+	views.publish();
+}
+
+} // namespace zhamba
