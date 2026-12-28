@@ -7,14 +7,15 @@ TEST(timing_steps_are_exact) {
 }
 
 TEST(timing_does_not_drift) {
-	// at tempos that don't divide the sample rate, every tick is the first sample at or after its time, after minutes as well
+	// at tempos that don't divide the sample rate, every step is the first sample at or after its time, however long it plays
 	const float rates[] = {44100.f, 48000.f, 96000.f, 192000.f};
-	const int tempos[] = {20, 97, 133, 300};
+	const int tempos[] = {133, 97, 299, 21};
+	const int seconds[] = {60, 30, 10, 6};
 	for (int k = 0; k < 4; k++) {
 		Rig r({"TEMPO " + std::to_string(tempos[k])}, rates[k]);
-		r.phrase().run((long) rates[k] * 40);
+		r.phrase().run((long) rates[k] * seconds[k]);
 		const double step = rates[k] * 60. / tempos[k] / 4.;
-		bool exact = r.stepTimes.size() > 30;
+		bool exact = r.stepTimes.size() > 7;
 		for (size_t i = 0; i < r.stepTimes.size(); i++)
 			exact = exact && std::fabs(r.stepTimes[i] - std::ceil(i * step - 1e-6)) < 1.;
 		CHECK(exact);

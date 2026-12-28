@@ -1,5 +1,6 @@
 # The engine's tests. They need a C++11 compiler and nothing else.
-#   make            builds and runs them
+#   make            builds and runs them, in four parts at once
+#   make ONLY=clock    those with this in their name
 #   make SAN=address,undefined    the same, with sanitizers (or SAN=thread)
 CXX ?= c++
 SAN ?=
@@ -12,7 +13,8 @@ OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(notdir $(SOURCES)))
 VPATH := .:../src/engine
 
 run: $(BUILD)/tests
-	$(BUILD)/tests $(ONLY)
+	@pids=; for i in 1 2 3 4; do $(BUILD)/tests $$i/4 $(ONLY) & pids="$$pids $$!"; done; \
+	bad=0; for p in $$pids; do wait $$p || bad=1; done; exit $$bad
 
 $(BUILD)/tests: $(OBJECTS)
 	$(CXX) $(LDFLAGS) $^ -o $@
