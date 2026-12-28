@@ -3,8 +3,8 @@
 #   make SAN=address,undefined    the same, with sanitizers (or SAN=thread)
 CXX ?= c++
 SAN ?=
-BUILD := build/$(if $(SAN),$(subst $(comma),-,$(SAN)),plain)
 comma := ,
+BUILD := build/$(if $(SAN),$(subst $(comma),-,$(SAN)),plain)
 CXXFLAGS += -std=c++11 -O2 -g -Wall -Wextra -Wpedantic -pthread $(if $(SAN),-fsanitize=$(SAN) -fno-sanitize-recover=all)
 LDFLAGS += -pthread $(if $(SAN),-fsanitize=$(SAN))
 SOURCES := $(wildcard *.cpp) $(wildcard ../src/engine/*.cpp)

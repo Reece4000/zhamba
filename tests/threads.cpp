@@ -10,9 +10,15 @@
 
 using namespace zhamba;
 
-// Counts what a thread allocates while it says that it mustn't.
+// Counts what a thread allocates while it says that it mustn't. The thread sanitizer has its own operators, so not with that.
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define THREAD_SANITIZER
+#endif
+#endif
 static thread_local bool noAllocations = false;
 static std::atomic<int> allocations{0};
+#ifndef THREAD_SANITIZER
 static void* allocate(std::size_t n) {
 	if (noAllocations)
 		allocations++;
@@ -30,6 +36,7 @@ void operator delete(void* p) noexcept {
 void operator delete[](void* p) noexcept { operator delete(p); }
 void operator delete(void* p, std::size_t) noexcept { operator delete(p); }
 void operator delete[](void* p, std::size_t) noexcept { operator delete(p); }
+#endif
 
 TEST(threads_editing_while_it_plays) {
 	std::unique_ptr<Player> player(new Player);
