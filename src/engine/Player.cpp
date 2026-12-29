@@ -18,7 +18,7 @@ void Player::process(const Inputs& in) {
 			case Message::PREVIEW: engine.preview(m.a, m.b, m.c); break;
 			case Message::PREVIEW_OFF: engine.previewOff(m.a); break;
 			case Message::MUTE: engine.setMute(m.a); break;
-			case Message::ARM: engine.setArmed(m.a); break;
+			case Message::ARM: engine.setArmed(m.a, m.b); break;
 		}
 	}
 	takeSong();

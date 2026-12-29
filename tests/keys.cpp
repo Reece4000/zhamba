@@ -230,33 +230,36 @@ TEST(editor_walks_the_screens) {
 	CHECK_EQ((int) d.ed.screen, (int) SCREEN_TABLE);
 }
 
-TEST(editor_names_the_track_and_the_instrument) {
-	Desk d(SCREEN_SONG);
-	CHECK_EQ(d.ed.place(), std::string("TRACK 0  INST 0")); // both count from 0
+TEST(editor_keeps_tracks_and_instruments_apart) {
+	Desk d;
+	d.ed.clickInstrument(3);
+	d.ed.go(SCREEN_SONG);
 	d.at(0, 0).tap("RRRRRRRRR");
-	CHECK_EQ(d.ed.place(), std::string("TRACK 7  INST 7"));
-	d.tap("LL");
-	CHECK_EQ(d.ed.place(), std::string("TRACK 5  INST 5")); // an empty track: its own number
-	// track 5 plays chain 4: phrase 8, which names no instrument, then phrase 9, which plays 3 and then 6
+	CHECK_EQ(d.ed.track, 7);
+	CHECK_EQ(d.ed.inst, 3); // another track, the same instrument
+	CHECK_EQ(d.ed.place(), std::string("")); // SONG has the track's number at its head
 	d.doc.set(Song::row(0, 5), 4);
 	d.doc.set(Song::chain(4, 0), 8);
-	d.doc.set(Song::chain(4, 1), 9);
-	d.doc.set(Song::step(9, 2), 48);
-	d.doc.set(Song::step(9, 2) + 2, 3);
-	d.doc.set(Song::step(9, 8), 50);
-	d.doc.set(Song::step(9, 8) + 2, 6);
+	d.doc.set(Song::step(8, 2), 48);
+	d.doc.set(Song::step(8, 2) + 2, 6);
 	d.doc.finish();
-	d.tap("LR");
-	CHECK_EQ(d.ed.place(), std::string("TRACK 5  INST 3"));
+	d.tap("LL");
 	d.hold('S', "R");
-	CHECK_EQ(d.ed.place(), std::string("TRACK 5  INST 3"));
-	d.tap("D").hold('S', "R");
-	d.at(7, 0).tap("D");
-	CHECK_EQ(d.ed.place(), std::string("TRACK 5  INST 6"));
-	d.hold('O', "L");
-	CHECK_EQ(d.ed.track, 4);
-	d.ed.go(SCREEN_INST);
-	CHECK_EQ(d.ed.place(), std::string("")); // no track here
+	CHECK_EQ(d.ed.place(), std::string("TRACK 5")); // counted from 0
+	CHECK_EQ(d.ed.inst, 3);
+	d.hold('S', "R");
+	d.at(0, 0).tap("D");
+	CHECK_EQ(d.ed.inst, 3); // no step has named one yet
+	d.tap("D");
+	CHECK_EQ(d.ed.inst, 6);
+	d.tap("DD");
+	CHECK_EQ(d.ed.inst, 6); // it holds for the steps below
+	d.hold('O', "LL");
+	CHECK_EQ(d.ed.track, 3);
+	d.hold('E', "P");
+	CHECK_EQ((int) d.sent.back().type, (int) Message::ARM); // what is recorded gets the chosen instrument
+	CHECK_EQ((int) d.sent.back().a, 3);
+	CHECK_EQ((int) d.sent.back().b, 6);
 }
 TEST(editor_a_groove_always_has_time_in_it) {
 	Desk d(SCREEN_GROOVE);

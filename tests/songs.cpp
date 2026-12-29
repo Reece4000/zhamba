@@ -67,7 +67,7 @@ TEST(any_song_plays_without_trouble) {
 			r.phrase((int) i % 12, (int) i % 8);
 		else
 			r.playSong((int) i % 4);
-		r.engine.setArmed((int) i % 9 - 1);
+		r.engine.setArmed((int) i % 9 - 1, (int) i % 8);
 		bool fine = true;
 		for (int k = 0; k < 400; k++) {
 			for (float& v : r.in.in)

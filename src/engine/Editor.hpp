@@ -92,7 +92,7 @@ public:
 	static int pickColumns();
 	static const char* const* pickColumn(int x); // its heading, then its commands, then null
 	std::string info() const;                    // the line at the foot: what the cursor is on, or what the keys do now
-	std::string place() const;                   // the track and the instrument the cursor is on, both counted from 0
+	std::string place() const;                   // the track, where nothing else on the screen tells it
 	std::string fieldText(const Field& f) const;
 
 private:
@@ -126,7 +126,6 @@ private:
 	void scroll();
 	void follow();
 	void pointInst();
-	void chainInst(int row);
 	void jump(int dx, int dy);
 	void edit();
 	void unfresh();

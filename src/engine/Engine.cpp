@@ -148,7 +148,7 @@ void Engine::resetTracks() {
 		t = Track();
 		t.chain = t.phrase = kNone;
 		t.fresh = true;
-		t.inst = i;
+		t.inst = kNone; // a track plays whatever its steps name
 		t.note = kMiddleC;
 		t.vel = 100;
 		t.skip = -1;
@@ -437,7 +437,7 @@ void Engine::trackStep(int n) {
 				case CMD_HOP:
 					if (r.value[j] == 255) {
 						t.on = false;
-						if (voices[t.inst].owner == n)
+						if (t.inst < kInstruments && voices[t.inst].owner == n)
 							gateOff(voices[t.inst]);
 						return;
 					}
@@ -536,7 +536,7 @@ void Engine::runRow(int n, Row& r) {
 	}
 	if (inst != kNone)
 		t.inst = inst;
-	Voice& v = voices[t.inst];
+	Voice* v = t.inst < kInstruments ? &voices[t.inst] : nullptr;
 	if (r.srcVel >= 0.f && (trig || note < kNotes || vel != kNone))
 		vel = roundInt((vel == kNone ? 100 : vel) * (double) r.srcVel);
 	show.touched = (uint8_t) r.touched;
@@ -544,8 +544,8 @@ void Engine::runRow(int n, Row& r) {
 	if (t.skip == r.row) // it was played by hand a moment ago
 		t.skip = -1;
 	else if (note == kOff) {
-		if (v.owner == n)
-			gateOff(v);
+		if (v && v->owner == n)
+			gateOff(*v);
 	}
 	else if (!(muted >> n & 1)) {
 		if (note != kNone) {
@@ -562,17 +562,18 @@ void Engine::runRow(int n, Row& r) {
 		if (trig) {
 			if (vel == kNone)
 				t.vel = 100;
-			trigger(v, n, transposed(t, t.note), t.vel, slide);
+			if (v)
+				trigger(*v, n, transposed(t, t.note), t.vel, slide);
 		}
-		else if (note != kNone && v.owner == n) {
-			v.root = transposed(t, t.note);
-			pitchTo(v, (float) v.root, slide);
+		else if (v && note != kNone && v->owner == n) {
+			v->root = transposed(t, t.note);
+			pitchTo(*v, (float) v->root, slide);
 		}
-		else if (vel != kNone && v.owner == n)
-			v.vel = vel;
-		for (int j = 0; j < kColumns; j++)
+		else if (v && vel != kNone && v->owner == n)
+			v->vel = vel;
+		for (int j = 0; v && j < kColumns; j++)
 			if (r.cmd[j])
-				exec(v, r.cmd[j], r.value[j], v.owner == n, r.live[j]);
+				exec(*v, r.cmd[j], r.value[j], v->owner == n, r.live[j]);
 	}
 	if (listener)
 		listener->onStep(show);
@@ -834,8 +835,9 @@ void Engine::setMute(int bits) {
 			gateOff(v);
 }
 
-void Engine::setArmed(int track) {
+void Engine::setArmed(int track, int inst) {
 	armed = track >= 0 && track < kTracks ? track : -1;
+	recInst = clamp(inst, 0, kInstruments - 1);
 	recIn.high = true; // a gate that is up already is not a note
 	recPhrase = -1;
 }
@@ -876,11 +878,11 @@ void Engine::record() {
 			t = kept;
 		}
 	}
-	Voice& v = voices[t.inst];
+	Voice& v = voices[recInst];
 	if (fall) {
 		if (recPhrase < 0)
 			return;
-		if (v.owner == armed && !b()[Song::inst(t.inst, INST_GATE)]) {
+		if (v.owner == armed && !b()[Song::inst(recInst, INST_GATE)]) {
 			gateOff(v);
 			// let go: the note ends at the nearest step after its own
 			if (phraseNo == recPhrase && row == recRow)
@@ -899,12 +901,13 @@ void Engine::record() {
 	const float want = kMiddleC + (octaves ? input01(k) * octaves : inputVolts(k)) * 12.f;
 	const int note = clamp<int>(song->quantize(clamp(want, -200.f, 400.f)), 0, kNotes - 1);
 	const int vel = j[PROJ_REC_VEL] == kNone ? 100 : roundInt(input01(j[PROJ_REC_VEL] & 3) * 127.);
-	const Recorded r = {(uint8_t) phraseNo, (uint8_t) row, (uint8_t) note, (uint8_t) vel, (uint8_t) t.inst};
+	const Recorded r = {(uint8_t) phraseNo, (uint8_t) row, (uint8_t) note, (uint8_t) vel, (uint8_t) recInst};
 	if (listener)
 		listener->onRecorded(r);
 	recPhrase = phraseNo;
 	recRow = row;
 	t.note = note;
+	t.inst = recInst;
 	if (late)
 		t.skip = row;
 	trigger(v, armed, transposed(t, note), vel, 0);

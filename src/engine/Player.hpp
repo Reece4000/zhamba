@@ -16,7 +16,8 @@ struct Message {
 struct View {
 	struct TrackView {
 		bool on;
-		uint8_t song, chain, chainRow, phrase, row, inst;
+		uint8_t song, chain, chainRow, phrase, row;
+		uint8_t inst; // the one it plays now, or kNone
 	};
 	struct ModView {
 		float time, released, phase, value;

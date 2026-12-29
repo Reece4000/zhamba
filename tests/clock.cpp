@@ -162,7 +162,7 @@ TEST(record_writes_to_the_nearest_step) {
 			if (t >= g[0] && t < g[1])
 				r.in.in[1] = 10.f;
 	};
-	r.engine.setArmed(0);
+	r.engine.setArmed(0, 0);
 	r.phrase().run(24000);
 	std::vector<int> got;
 	for (const Recorded& n : r.recorded) {
@@ -177,7 +177,7 @@ TEST(record_does_not_play_a_note_twice) {
 	Rig r({});
 	r.in.in[0] = 1.f;
 	r.before = [&](long t) { r.in.in[1] = t >= 5000 && t < 9000 ? 10.f : 0.f; };
-	r.engine.setArmed(0);
+	r.engine.setArmed(0, 0);
 	r.phrase().run(5001);
 	CHECK_EQ(r.recorded.size(), 1u);
 	const Recorded n = r.recorded[0];
@@ -189,10 +189,20 @@ TEST(record_does_not_play_a_note_twice) {
 	CHECK_EQ(r.at(), (Times{5000, 6000 * 17})); // by hand, and when the phrase comes round
 }
 
+TEST(record_with_the_chosen_instrument) {
+	Rig r({"PHRASE 0 0 C-4 64 1"});
+	r.before = [&](long t) { r.in.in[1] = t >= 12100 && t < 13000 ? 10.f : 0.f; };
+	r.engine.setArmed(0, 6); // not the track's number, nor what the track plays
+	r.phrase().run(12200);
+	CHECK_EQ(r.recorded.size(), 1u);
+	CHECK_EQ((int) r.recorded[0].inst, 6);
+	CHECK_NEAR(r.out(CH_GATE, 6), 10., 0.);
+}
+
 TEST(record_over_the_end_of_a_phrase) {
 	Rig r({"SONG 0 00", "CHAIN 0 0 00 00", "CHAIN 0 1 01 00"});
 	r.before = [&](long t) { r.in.in[1] = t >= 95000 && t < 95100 ? 10.f : 0.f; };
-	r.engine.setArmed(0);
+	r.engine.setArmed(0, 0);
 	r.playSong().run(95050);
 	CHECK_EQ(r.recorded.size(), 1u);
 	CHECK_EQ((int) r.recorded[0].phrase, 1);

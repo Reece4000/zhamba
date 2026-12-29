@@ -71,11 +71,18 @@ TEST(two_tracks_on_one_instrument_last_note_wins) {
 	CHECK_EQ(same.rises[3], (Times{0}));
 }
 
-TEST(tracks_start_on_their_own_instrument) {
-	Rig r({"SONG 0 00 00 00 00 00 00 00 00", "CHAIN 0 0 00 00", "PHRASE 0 0 C-4 64 -- INS 02", "PHRASE 0 1 C-4"});
-	r.song.b[Song::step(0, 0) + 3] = 0;
-	r.playSong().run(10);
-	CHECK(r.hits.empty()); // a note without an instrument only changes the pitch
-	for (int t = 0; t < kTracks; t++)
-		CHECK_EQ(r.engine.track(t).inst, t);
+TEST(a_track_has_no_instrument_until_a_step_names_one) {
+	Rig r({"SONG 0 00 00 00 00 00 00 00 00", "CHAIN 0 0 00 00", "PHRASE 0 0 C-4 64", "PHRASE 0 1 --- -- -- CC1 FF", "PHRASE 0 2 C-4 64 2", "PHRASE 0 3 --- -- -- CC1 FF"});
+	r.playSong().run(11000);
+	CHECK(r.hits.empty()); // whatever the track's number is
+	for (int i = 0; i < kInstruments; i++) {
+		CHECK_EQ(r.engine.track(i).inst, (int) kNone);
+		CHECK_NEAR(r.out(CH_CC1, i), 0., 0.);
+	}
+	r.run(8000);
+	for (int i = 0; i < kInstruments; i++) { // all eight tracks play instrument 2, and no other
+		CHECK_EQ(r.engine.track(i).inst, 2);
+		CHECK_EQ(r.rises[i].size(), i == 2 ? 1u : 0u);
+		CHECK_NEAR(r.out(CH_CC1, i), i == 2 ? 10. : 0., 1e-4);
+	}
 }

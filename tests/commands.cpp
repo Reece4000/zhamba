@@ -39,8 +39,8 @@ TEST(command_CHA) {
 	r.phrase().run(1000 * 16 * 100);
 	CHECK_NEAR(r.hits.size() / 1600., .25, .04);
 	// what stands to the right of it isn't touched
-	Rig right({"PHRASE 0 0 C-4 64 0 CC1 FF CHA 00 CC2 FF"});
-	right.phrase().run(100);
+	Rig right({"PHRASE 0 0 C-4 64 0", "PHRASE 0 1 C-4 64 0 CC1 FF CHA 00 CC2 FF"});
+	right.phrase().run(6100);
 	CHECK_NEAR(right.out(CH_CC1), 0., 0.);
 	CHECK_NEAR(right.out(CH_CC2), 10., 1e-4);
 }
@@ -149,7 +149,7 @@ TEST(command_REV) {
 	CHECK_EQ(r.rows(), (std::vector<int>{0, 1, 2, 1, 0, 15, 0, 1, 2}));
 }
 TEST(command_RND) {
-	Rig value({"PHRASE 0 0 --- -- -- CC1 40 RND 0F", "PHRASE 0 1 --- -- -- HOP F0"}, 8000.f);
+	Rig value({"PHRASE 0 0 --- -- -- INS 00 CC1 40 RND 0F", "PHRASE 0 1 --- -- -- HOP F0"}, 8000.f);
 	int lo = 999, hi = 0;
 	value.phrase();
 	for (int i = 0; i < 400; i++) {

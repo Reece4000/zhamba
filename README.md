@@ -19,7 +19,7 @@ Zhamba is not made or endorsed by the makers of the M8, LSDJ or VCV Rack.
 - A **table** is 16 rows of transpose, velocity and commands that run while a note sounds. Every instrument can start one with each note.
 - A **groove** says how many ticks each step lasts. There are 24 ticks to a quarter note, so a plain step has 6.
 
-The instrument decides which output plays: instrument 0 plays output 0, and so on up to 7. The outputs belong to the instruments, not to the tracks, so any track can play any instrument. If two tracks play the same one, the last note wins.
+The instrument decides which output plays: instrument 0 plays output 0, and so on up to 7. The outputs belong to the instruments, not to the tracks: any track can play any instrument, and as many of them as you like, one after the other. A track has none of its own, so a note sounds only once a step has named one. If two tracks play the same one, the last note wins.
 
 Values are hexadecimal, as in most trackers.
 
@@ -153,7 +153,7 @@ With nothing in CLK, Zhamba plays at the song's own tempo. With a clock patched,
 
 ## Recording
 
-Patch a pitch and a gate into two of the inputs A to D and choose them under RECORD on PROJECT, with a velocity if you have one. EDIT + PLAY on PHRASE starts and ends recording. While the track plays, every gate writes a note to the nearest step, in the song's scale. The whole recording is one undo step.
+Patch a pitch and a gate into two of the inputs A to D and choose them under RECORD on PROJECT, with a velocity if you have one. EDIT + PLAY on PHRASE starts and ends recording. While the track plays, every gate writes a note to the nearest step, in the song's scale, with the instrument that INST shows at the top of the screen. The whole recording is one undo step.
 
 ## A game controller
 

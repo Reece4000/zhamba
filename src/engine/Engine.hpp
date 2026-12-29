@@ -69,7 +69,9 @@ public:
 		int chainTsp, tsp;
 		int wait; // ticks until the next step
 		bool fresh;
-		int groove, inst, note, vel;
+		int groove;
+		int inst; // the one its steps have named last, or kNone
+		int note, vel;
 		int delay;
 		int skip;       // a row that was just played by hand while recording, or -1
 		Listen hold, reverse; // HLD and REV
@@ -121,7 +123,7 @@ public:
 	void run();  // goes on from there
 	void rewind(); // back to where it was started
 	void setMute(int trackBits);
-	void setArmed(int track); // the track that records, or -1
+	void setArmed(int track, int inst); // the track that records, or -1, and the instrument its notes get
 	void preview(int inst, int note, int vel);
 	void previewOff(int inst);
 
@@ -167,7 +169,7 @@ private:
 	bool measureClock = false;
 	int ignoreClock = 0;    // samples for which a clock doesn't count, after a reset
 	bool pulseNow = false;  // a start that counts as a clock
-	int muted = 0, armed = -1, reads = 0;
+	int muted = 0, armed = -1, recInst = 0, reads = 0;
 	bool runHeld = false;
 	Schmitt recIn;
 	int recPhrase = -1, recRow = 0; // the note that is being held

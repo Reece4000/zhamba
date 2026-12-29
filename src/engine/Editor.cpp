@@ -381,37 +381,17 @@ void Editor::follow() {
 				cursors[SCREEN_CHAIN].row = 0;
 			}
 		}
-		inst = track;
-		if (v != kNone)
-			chainInst(0);
 	}
 	else if (screen == SCREEN_CHAIN) {
 		const int v = at(Song::chain(chain, cursor().row));
-		if (v != kNone) {
+		if (v != kNone)
 			phrase = v;
-			chainInst(cursor().row);
-		}
 	}
 	else if (screen == SCREEN_PHRASE)
 		pointInst();
 }
 
-// The first instrument that the chain plays from this row on.
-void Editor::chainInst(int row) {
-	for (int r = row; r < kSteps; r++) {
-		const int p = at(Song::chain(chain, r));
-		if (p == kNone)
-			return;
-		for (int s = 0; s < kSteps; s++) {
-			const int i = at(Song::step(p, s) + 2);
-			if (i < kInstruments) {
-				inst = i;
-				return;
-			}
-		}
-	}
-}
-
+// The instrument of the step under the cursor, or of the last one above it that names one. Tracks have none of their own.
 void Editor::pointInst() {
 	if (screen != SCREEN_PHRASE)
 		return;
@@ -478,7 +458,6 @@ void Editor::jump(int dx, int dy) {
 					if (p != kNone)
 						phrase = p;
 				}
-				inst = track;
 			}
 			else if (screen == SCREEN_PHRASE) {
 				const int r = inChain.row + dy;
@@ -495,8 +474,6 @@ void Editor::jump(int dx, int dy) {
 					chain = v;
 				}
 			}
-			if (screen == SCREEN_CHAIN)
-				chainInst(inChain.row);
 			pointInst();
 			break;
 		case SCREEN_INST:
@@ -1080,7 +1057,7 @@ void Editor::play(bool song) {
 
 void Editor::toggleArm() { // a whole recording is one edit
 	armed = armed < 0 ? track : -1;
-	message(Message::ARM, armed);
+	message(Message::ARM, armed, inst);
 }
 
 // ---- The list of all commands: up or down with Edit held opens it, and letting go of Edit takes the one under the cursor.
@@ -1207,7 +1184,7 @@ static std::string inGeneral(const std::string& name) {
 }
 
 std::string Editor::place() const {
-	return screen == SCREEN_SONG || screen == SCREEN_CHAIN || screen == SCREEN_PHRASE ? format("TRACK %d  INST %d", track, inst) : "";
+	return screen == SCREEN_CHAIN || screen == SCREEN_PHRASE ? format("TRACK %d", track) : "";
 }
 
 std::string Editor::info() const {
@@ -1284,8 +1261,6 @@ std::string Editor::info() const {
 		case NOTE: return v == kOff ? "Note off" : noteName((uint8_t) v) + "  " + plus((v - kMiddleC) / 12., 3) + " V";
 		case VEL: return format("Velocity %.1f V", v / 12.7);
 		case INST: return format("Instrument %d", v) + instName(v % kInstruments);
-		case CHAIN: return format("Chain %02X", v);
-		case PHRASE: return format("Phrase %02X", v);
 		default: return "";
 	}
 }
