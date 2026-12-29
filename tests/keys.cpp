@@ -283,6 +283,36 @@ TEST(editor_clones) {
 	CHECK_EQ(d.step(n, 0), d.step(0, 0));
 }
 
+TEST(editor_reaches_every_instrument) {
+	Desk d(SCREEN_INST);
+	d.hold('O', "RRRRRRRRRRRRRR"); // more often than there are instruments
+	CHECK_EQ(d.ed.inst, 11);
+	d.hold('O', "L");
+	CHECK_EQ(d.ed.inst, 10);
+	d.ed.clickInstrument(11);
+	CHECK_EQ(d.ed.inst, 11);
+	d.doc.set(Song::inst(11, INST_NAME), 'X');
+	// the instrument of a step
+	const int step = Song::step(0, 0);
+	d.doc.set(step, 48);
+	d.doc.set(step + 2, 0);
+	d.doc.set(step + 3, CMD_INS);
+	d.doc.set(step + 5, CMD_TBL);
+	d.doc.finish();
+	d.ed.go(SCREEN_PHRASE);
+	d.at(0, 2).hold('E', "RRRRRRRRRRRRRR");
+	CHECK_EQ(d.get(step + 2), 11);
+	CHECK_EQ(d.ed.info(), std::string("Instrument B X"));
+	d.at(0, 4).hold('E', "RRRRRRRRRRRRRR"); // and INS
+	CHECK_EQ(d.get(step + 4), 11);
+	CHECK_EQ(d.ed.info(), std::string("Instrument B X"));
+	// a new table is one that no instrument starts out with
+	d.at(0, 6).down('E').up('E');
+	d.now += .1;
+	d.down('E').up('E');
+	CHECK_EQ(d.get(step + 6), 12);
+}
+
 TEST(editor_project) {
 	Desk d(SCREEN_PROJECT);
 	d.hold('E', "UR");

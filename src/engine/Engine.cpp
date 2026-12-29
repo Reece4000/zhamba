@@ -521,7 +521,7 @@ void Engine::runRow(int n, Row& r) {
 			case CMD_SLD: slide = value; break;
 			case CMD_INS:
 				trig = trig || note != kNone;
-				inst = value % kInstruments;
+				inst = std::min(value, kInstruments - 1);
 				show.inst = (uint8_t) inst;
 				break;
 			case CMD_NTE: {

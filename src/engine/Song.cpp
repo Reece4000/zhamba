@@ -186,6 +186,7 @@ static std::string hex(uint8_t v) {
 	std::snprintf(s, sizeof s, "%02X", v);
 	return s;
 }
+static std::string digit(int v) { return std::string(1, "0123456789ABCDEF"[v & 15]); }
 static std::string hexOr(uint8_t v) { return v == kNone ? "--" : hex(v); }
 static bool readHex(const std::string& s, uint8_t& v) {
 	if (s == "--") {
@@ -289,15 +290,15 @@ std::vector<std::string> Song::save() const {
 			out.push_back(s);
 		}
 	for (int i = 0; i < kInstruments; i++) {
-		const std::string n = " " + std::to_string(i) + " ";
+		const std::string n = " " + digit(i) + " ";
 		if (differs(inst(i, 0), INST_ARP_SPEED + 1))
 			out.push_back("INST" + n + text(b + inst(i, INST_NAME), 8) + bytes(inst(i, INST_TRANSPOSE), INST_ARP_SPEED + 1 - INST_TRANSPOSE));
 		for (int c = 0; c < kCcs; c++)
 			if (differs(cc(i, c, 0), CC_SIZE))
-				out.push_back("CC" + n + std::to_string(c) + " " + text(b + cc(i, c, 0), 6) + bytes(cc(i, c, CC_RANGE), 2));
+				out.push_back("CC" + n + digit(c) + " " + text(b + cc(i, c, 0), 6) + bytes(cc(i, c, CC_RANGE), 2));
 		for (int k = 0; k < kMods; k++)
 			if (differs(mod(i, k, 0), MOD_SIZE))
-				out.push_back("MOD" + n + std::to_string(k) + bytes(mod(i, k, 0), MOD_SIZE));
+				out.push_back("MOD" + n + digit(k) + bytes(mod(i, k, 0), MOD_SIZE));
 	}
 	return out;
 }

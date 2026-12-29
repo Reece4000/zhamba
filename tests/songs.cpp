@@ -1,6 +1,7 @@
 #include "../src/engine/Document.hpp"
 #include "random.hpp"
 #include "rig.hpp"
+#include <algorithm>
 
 TEST(save_and_load_brings_everything_back) {
 	for (uint32_t i = 0; i < 40; i++) {
@@ -26,13 +27,42 @@ TEST(save_is_plain_text) {
 	CHECK_EQ(lines.back(), std::string("PHRASE 1A 03 C#4 7F -- --- 00 RET 04"));
 }
 
+TEST(save_and_load_every_instrument) {
+	// each with a name of its own, so that none can take another's place
+	Song s;
+	for (int i = 0; i < kInstruments; i++) {
+		s.b[Song::inst(i, INST_NAME)] = (uint8_t) ('A' + i);
+		s.b[Song::inst(i, INST_TRANSPOSE)] = (uint8_t) i;
+		s.b[Song::cc(i, 4, CC_VALUE)] = (uint8_t) (100 + i);
+		s.b[Song::mod(i, 2, 0)] = MOD_AHD;
+		s.b[Song::mod(i, 2, 5)] = (uint8_t) (20 + i);
+		s.b[Song::step(0, i) + 2] = (uint8_t) i;
+	}
+	const std::vector<std::string> lines = s.save();
+	auto has = [&](const std::string& l) { return std::find(lines.begin(), lines.end(), l) != lines.end(); };
+	CHECK(has("INST 9 \"J       \" 09 00 09 01 01")); // numbers are hexadecimal, here too
+	CHECK(has("INST A \"K       \" 0A 00 0A 01 01"));
+	CHECK(has("INST B \"L       \" 0B 00 0B 01 01"));
+	Song back;
+	CHECK(back.load(lines));
+	CHECK(back == s);
+	// what a song doesn't mention is as in an empty one: each instrument has the table with its own number
+	CHECK(back.load({"ZHAMBA 1", "INST 7 \"SEVEN\" 00 00 07 01 01"}));
+	for (int i = 0; i < kInstruments; i++)
+		CHECK_EQ((int) back.b[Song::inst(i, INST_TABLE)], i);
+	// and there is no thirteenth
+	const Song was = back;
+	CHECK(back.load({"ZHAMBA 1", "INST 7 \"SEVEN\" 00 00 07 01 01", "INST C \"NO\" 01 01 01 01 01", "CC C 0 \"NO\" 01 01", "MOD 10 0 01 01 01"}));
+	CHECK(back == was);
+}
+
 TEST(load_survives_a_damaged_song) {
 	Song s = randomSong(3);
 	const Song was = s;
 	CHECK(!s.load({}));
 	CHECK(!s.load({"something else"}));
 	CHECK(s == was); // and leaves the song as it is
-	CHECK(s.load({"ZHAMBA 9", "PHRASE", "PHRASE ZZ 00", "PHRASE FF 00 C-4", "PHRASE 00 10 C-4", "PHRASE 00 00 H-4 64 0", "PHRASE 00 01 C-4 FF 9 XYZ 12 RET 04", "TEMPO 99999", "INST 9", "INST 0 NAME", "MOD 0 0 FF FF 80 FF", "WHAT 1 2 3", "", "GROOVE 0 00 00", "CC 0 7 \"A\" 00 00", "CHAIN 00"}));
+	CHECK(s.load({"ZHAMBA 9", "PHRASE", "PHRASE ZZ 00", "PHRASE FF 00 C-4", "PHRASE 00 10 C-4", "PHRASE 00 00 H-4 64 0", "PHRASE 00 01 C-4 FF C XYZ 12 RET 04", "TEMPO 99999", "INST 9", "INST 0 NAME", "MOD 0 0 FF FF 80 FF", "WHAT 1 2 3", "", "GROOVE 0 00 00", "CC 0 7 \"A\" 00 00", "CHAIN 00"}));
 	CHECK_EQ(s.tempo(), (int) kMaxTempo);
 	CHECK_EQ((int) s.b[Song::step(0, 1)], (int) kMiddleC);
 	CHECK_EQ((int) s.b[Song::step(0, 1) + 2], (int) kNone);
@@ -67,7 +97,7 @@ TEST(any_song_plays_without_trouble) {
 			r.phrase((int) i % 12, (int) i % 8);
 		else
 			r.playSong((int) i % 4);
-		r.engine.setArmed((int) i % 9 - 1, (int) i % 8);
+		r.engine.setArmed((int) i % 9 - 1, (int) i % kInstruments);
 		bool fine = true;
 		for (int k = 0; k < 400; k++) {
 			for (float& v : r.in.in)

@@ -31,6 +31,25 @@ TEST(output_is_quiet_before_anything_plays) {
 	CHECK_NEAR(r.out(CH_CC2, 3), 128 / 25.5 - 5., 1e-4);
 }
 
+TEST(every_instrument_has_an_output_of_its_own) {
+	// one track plays all twelve, a step each, a semitone higher every time
+	std::vector<std::string> lines = {"CC B 4 \"LAST\" 01 FF", "MOD A 0 01 02 7F 00 04 00"};
+	const char* notes[] = {"C-4", "C#4", "D-4", "D#4", "E-4", "F-4", "F#4", "G-4", "G#4", "A-4", "A#4", "B-4"};
+	const std::string digits = "0123456789ABCDEF";
+	for (int i = 0; i < kInstruments; i++)
+		lines.push_back(std::string("PHRASE 0 ") + digits[i] + " " + notes[i] + " 64 " + digits[i]);
+	Rig r(lines);
+	r.phrase().run(6000 * kInstruments);
+	CHECK_EQ(r.hits.size(), (size_t) kInstruments);
+	for (int i = 0; i < kInstruments; i++) {
+		CHECK_EQ(r.at(i), (Times{6000 * i}));
+		CHECK_EQ(r.notes(i), (std::vector<int>{i}));
+		CHECK_NEAR(r.out(CH_PITCH, i), i / 12., 1e-5); // and each keeps its pitch when the others play
+	}
+	CHECK_NEAR(r.out(CH_CC4, 11), 5., 1e-4);
+	CHECK_NEAR(r.out(CH_CC4, 3), 0., 0.);
+}
+
 TEST(output_follows_a_CC_that_is_changed_while_playing) {
 	Rig r({"PHRASE 0 0 C-4 64 0 CC1 FF"});
 	r.phrase().run(3000);

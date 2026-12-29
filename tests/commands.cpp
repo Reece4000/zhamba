@@ -104,6 +104,16 @@ TEST(command_INP) {
 TEST(command_INS) {
 	CHECK_EQ(play("C-4 64 0 INS 05").at(5), (Times{0}));
 	CHECK_EQ(play("--- -- -- INS 05 INS 03").hits.size(), 0u); // no note, no trigger
+	CHECK_EQ(play("C-4 64 0 INS 0B").at(11), (Times{0}));
+	Rig up({"PHRASE 0 0 C-4 64 0 INS 09", "PHRASE 0 1 C-4 64 0 REP 01", "PHRASE 0 2 C-4 64 0", "PHRASE 0 3 C-4 64 0"});
+	up.phrase().run(6000 * 4);
+	CHECK_EQ(up.at(9), (Times{0}));
+	CHECK_EQ(up.at(10), (Times{6000}));
+	CHECK_EQ(up.at(11), (Times{12000, 18000})); // and no further than the last one
+	Rig any({"PHRASE 0 0 C-4 64 0 INS 0A RND 0F", "PHRASE 0 1 --- -- -- HOP F0"}, 8000.f);
+	any.phrase().run(1000 * 100);
+	CHECK(any.at(10).size() > 0 && any.at(11).size() > 0);
+	CHECK_EQ(any.at(10).size() + any.at(11).size(), any.hits.size());
 }
 TEST(command_JMP) {
 	CHECK_EQ(play("C-4 64 0 JMP A0", 5.f).rows(), (std::vector<int>{8, 9}));

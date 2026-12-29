@@ -175,4 +175,11 @@ TEST(player_plays_the_edit_that_was_made_just_before) {
 	CHECK(v.playing);
 	CHECK_EQ((int) v.tracks[0].phrase, 5);
 	CHECK_NEAR(v.voices[4].out[CH_PITCH], 1., 1e-5);
+	d.set(Song::step(5, 0) + 2, kInstruments - 1); // the last one gets there as well
+	d.sync(*p);
+	p->send(Message::PLAY, PLAY_PHRASE, 0, 0, 0, 5);
+	for (int i = 0; i < 2000; i++)
+		p->process(Inputs());
+	CHECK_NEAR(p->out(kInstruments - 1, CH_GATE), 10., 0.);
+	CHECK_NEAR(p->view().voices[kInstruments - 1].out[CH_PITCH], 1., 1e-5);
 }

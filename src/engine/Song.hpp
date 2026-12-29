@@ -10,7 +10,7 @@ namespace zhamba {
 
 enum {
 	kTracks = 8,
-	kInstruments = 8,
+	kInstruments = 12,
 	kSongRows = 256,
 	kChains = 255,
 	kPhrases = 255,

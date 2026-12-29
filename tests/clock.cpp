@@ -197,6 +197,12 @@ TEST(record_with_the_chosen_instrument) {
 	CHECK_EQ(r.recorded.size(), 1u);
 	CHECK_EQ((int) r.recorded[0].inst, 6);
 	CHECK_NEAR(r.out(CH_GATE, 6), 10., 0.);
+	Rig last({"PHRASE 0 0 C-4 64 1"});
+	last.before = [&](long t) { last.in.in[1] = t >= 12100 && t < 13000 ? 10.f : 0.f; };
+	last.engine.setArmed(0, 11);
+	last.phrase().run(12200);
+	CHECK_EQ((int) last.recorded[0].inst, 11);
+	CHECK_NEAR(last.out(CH_GATE, 11), 10., 0.);
 }
 
 TEST(record_over_the_end_of_a_phrase) {

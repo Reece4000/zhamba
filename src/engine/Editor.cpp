@@ -978,7 +978,7 @@ int Editor::unused(Kind kind, int off) const {
 				return i;
 	}
 	else if (kind == VALUE && at(off - 1) == CMD_TBL) {
-		for (int i = kInstruments; i < kTables; i++) // the first eight are the instruments' own
+		for (int i = kInstruments; i < kTables; i++) // the first ones are the instruments' own
 			if (isEmpty(Song::table(i, 0), kSteps * 8))
 				return i;
 	}
@@ -1146,7 +1146,7 @@ std::string Editor::describe(int cmd, int v) const {
 			}
 			return format("Input %c sets how much ", in) + of + (y ? ", inverted" : "");
 		}
-		case CMD_INS: return format("Instrument %d", v) + instName(v % kInstruments);
+		case CMD_INS: return format("Instrument %X", v) + instName(v % kInstruments);
 		case CMD_JMP: return format("Jump to the row input %c points at", in) + (y ? format(", of %d", y) : "");
 		case CMD_KIL: return v ? "Kill after " + counted(v, "tick") : "Kill";
 		case CMD_NTE: return format("Note from input %c, ", in) + (y ? "over " + counted(y, "octave") : "V/OCT");
@@ -1260,7 +1260,7 @@ std::string Editor::info() const {
 	switch (c.kind) {
 		case NOTE: return v == kOff ? "Note off" : "V/OCT " + plus((v - kMiddleC) / 12., 3) + " V";
 		case VEL: return format("Velocity %.1f V", v / 12.7);
-		case INST: return format("Instrument %d", v) + instName(v % kInstruments);
+		case INST: return format("Instrument %X", v) + instName(v % kInstruments);
 		default: return "";
 	}
 }
