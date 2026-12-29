@@ -1,6 +1,5 @@
 // The tracker. The audio thread plays; everything that has to do with editing belongs to the window's thread.
 #include "Drawing.hpp"
-#include "engine/Repeat.hpp"
 #include <atomic>
 using namespace zhamba;
 
@@ -223,7 +222,7 @@ struct ZhambaModule : engine::Module {
 private:
 	Schmitt gateIn[kKeys];
 	int gateWait = 0;
-	Repeat repeat;
+	Repeat repeat{repeatTimes};
 	double lastFrame = -1e9, traceAt = 0.;
 
 	struct Place {
@@ -310,6 +309,33 @@ struct KeyCap : app::ParamWidget {
 struct TrackerJack : Jack {
 	ZhambaWidget* face = nullptr;
 	void onSelectKey(const SelectKeyEvent& e) override;
+};
+
+// A slider in the module's menu, in milliseconds.
+struct TimeSlider : ui::Slider {
+	struct Time : Quantity {
+		std::string label;
+		float (*get)(const RepeatTimes&);
+		void (RepeatTimes::*set)(float);
+		float least, most;
+		void setValue(float v) override { (repeatTimes.*set)(v / 1000.f); }
+		float getValue() override { return get(repeatTimes) * 1000.f; }
+		float getMinValue() override { return least * 1000.f; }
+		float getMaxValue() override { return most * 1000.f; }
+		float getDefaultValue() override { return get(RepeatTimes()) * 1000.f; }
+		float getDisplayValue() override { return std::round(getValue()); }
+		std::string getLabel() override { return label; }
+		std::string getUnit() override { return " ms"; }
+	} time;
+	TimeSlider(const std::string& label, float (*get)(const RepeatTimes&), void (RepeatTimes::*set)(float), float least, float most) {
+		time.label = label;
+		time.get = get;
+		time.set = set;
+		time.least = least;
+		time.most = most;
+		quantity = &time;
+		box.size.x = 220.f;
+	}
 };
 
 struct ZhambaWidget : app::ModuleWidget {
@@ -400,6 +426,13 @@ struct ZhambaWidget : app::ModuleWidget {
 		e.consume(target);
 	}
 	void onSelectKey(const SelectKeyEvent& e) override { typed(e, this); }
+
+	void appendContextMenu(ui::Menu* menu) override {
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createMenuLabel("Arrow keys"));
+		menu->addChild(new TimeSlider("Repeat delay", [](const RepeatTimes& t) { return t.delay; }, &RepeatTimes::setDelay, RepeatTimes::delayMin(), RepeatTimes::delayMax()));
+		menu->addChild(new TimeSlider("Repeat interval", [](const RepeatTimes& t) { return t.interval; }, &RepeatTimes::setInterval, RepeatTimes::intervalMin(), RepeatTimes::intervalMax()));
+	}
 };
 
 void Displays::draw(const DrawArgs& args) {

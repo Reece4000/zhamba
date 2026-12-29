@@ -7,7 +7,8 @@ using namespace zhamba;
 namespace {
 
 struct Held {
-	Repeat repeat;
+	RepeatTimes times;
+	Repeat repeat{times};
 	double now = 10.;
 	// What counts again within these seconds, looked at 100 times a second: one letter for each.
 	std::string wait(double seconds) {
@@ -87,4 +88,46 @@ TEST(repeat_four_arrows_let_go_one_by_one) {
 		h.release(k);
 	}
 	CHECK_EQ(h.wait(1.), std::string());
+}
+
+// The delay and the interval that are set, at any number of pictures a second.
+TEST(repeat_keeps_the_times_that_are_set) {
+	for (float delay : {.1f, .27f, 1.f})
+		for (float interval : {.02f, .06f, .3f})
+			for (double picture : {1 / 144., 1 / 60., 1 / 30.}) {
+				RepeatTimes times;
+				times.setDelay(delay);
+				times.setInterval(interval);
+				Repeat repeat(times);
+				repeat.press(KEY_UP, 0.);
+				double first = -1.;
+				int n = 0;
+				for (int i = 0; i * picture < delay + 6.; i++)
+					if (repeat.due(i * picture) >= 0) {
+						first = first < 0. ? i * picture : first;
+						n++;
+					}
+				CHECK(first >= delay - 1e-6 && first <= delay + picture + 1e-6);
+				CHECK_NEAR(n, 6. / std::max<double>(interval, picture), 2.); // at most one for each picture
+			}
+}
+
+TEST(repeat_does_not_catch_up_after_a_halt) {
+	Held h;
+	h.press(KEY_UP);
+	h.wait(.5);
+	h.now += 2.; // no picture for two seconds
+	CHECK(h.wait(.3).size() <= 7);
+}
+
+TEST(repeat_times_stay_in_range) {
+	RepeatTimes t;
+	t.setDelay(-1.f);
+	t.setInterval(0.f);
+	CHECK_EQ(t.delay, RepeatTimes::delayMin());
+	CHECK_EQ(t.interval, RepeatTimes::intervalMin());
+	t.setDelay(99.f);
+	t.setInterval(99.f);
+	CHECK_EQ(t.delay, RepeatTimes::delayMax());
+	CHECK_EQ(t.interval, RepeatTimes::intervalMax());
 }

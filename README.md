@@ -51,6 +51,8 @@ They work in three ways, and all three can be mixed:
 
 A click on the screen puts the cursor there. A click on a name at the top opens that screen, and one on an instrument's row opens the instrument. In the tables below, hold the first key and press the next.
 
+A held arrow repeats. Right-click the module to set how long it waits first (**Repeat delay**) and how fast it goes then (**Repeat interval**). Double-click a slider for its default. Rack keeps both for all patches.
+
 **Moving about**
 
 | Keys | What they do |
