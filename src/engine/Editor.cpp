@@ -382,14 +382,34 @@ void Editor::follow() {
 			}
 		}
 		inst = track;
+		if (v != kNone)
+			chainInst(0);
 	}
 	else if (screen == SCREEN_CHAIN) {
 		const int v = at(Song::chain(chain, cursor().row));
-		if (v != kNone)
+		if (v != kNone) {
 			phrase = v;
+			chainInst(cursor().row);
+		}
 	}
 	else if (screen == SCREEN_PHRASE)
 		pointInst();
+}
+
+// The first instrument that the chain plays from this row on.
+void Editor::chainInst(int row) {
+	for (int r = row; r < kSteps; r++) {
+		const int p = at(Song::chain(chain, r));
+		if (p == kNone)
+			return;
+		for (int s = 0; s < kSteps; s++) {
+			const int i = at(Song::step(p, s) + 2);
+			if (i < kInstruments) {
+				inst = i;
+				return;
+			}
+		}
+	}
 }
 
 void Editor::pointInst() {
@@ -475,6 +495,8 @@ void Editor::jump(int dx, int dy) {
 					chain = v;
 				}
 			}
+			if (screen == SCREEN_CHAIN)
+				chainInst(inChain.row);
 			pointInst();
 			break;
 		case SCREEN_INST:
@@ -1182,6 +1204,10 @@ static std::string inGeneral(const std::string& name) {
 		if (name == l[0])
 			return l[1];
 	return name;
+}
+
+std::string Editor::place() const {
+	return screen == SCREEN_SONG || screen == SCREEN_CHAIN || screen == SCREEN_PHRASE ? format("TRACK %d  INST %d", track, inst) : "";
 }
 
 std::string Editor::info() const {

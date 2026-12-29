@@ -13,13 +13,13 @@ Zhamba is not made or endorsed by the makers of the M8, LSDJ or VCV Rack.
 
 ## A song
 
-- A **song** has eight tracks. Each row of a track names a chain.
+- A **song** has eight tracks, 0 to 7. Each row of a track names a chain.
 - A **chain** is up to 16 phrases, each with a transpose.
 - A **phrase** is 16 steps. A step has a note, a velocity, an instrument (0 to 7) and three commands.
 - A **table** is 16 rows of transpose, velocity and commands that run while a note sounds. Every instrument can start one with each note.
 - A **groove** says how many ticks each step lasts. There are 24 ticks to a quarter note, so a plain step has 6.
 
-The instrument decides which output plays, so any track can play any instrument. If two tracks play the same one, the last note wins.
+The instrument decides which output plays: instrument 0 plays output 0, and so on up to 7. The outputs belong to the instruments, not to the tracks, so any track can play any instrument. If two tracks play the same one, the last note wins.
 
 Values are hexadecimal, as in most trackers.
 

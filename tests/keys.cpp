@@ -230,6 +230,34 @@ TEST(editor_walks_the_screens) {
 	CHECK_EQ((int) d.ed.screen, (int) SCREEN_TABLE);
 }
 
+TEST(editor_names_the_track_and_the_instrument) {
+	Desk d(SCREEN_SONG);
+	CHECK_EQ(d.ed.place(), std::string("TRACK 0  INST 0")); // both count from 0
+	d.at(0, 0).tap("RRRRRRRRR");
+	CHECK_EQ(d.ed.place(), std::string("TRACK 7  INST 7"));
+	d.tap("LL");
+	CHECK_EQ(d.ed.place(), std::string("TRACK 5  INST 5")); // an empty track: its own number
+	// track 5 plays chain 4: phrase 8, which names no instrument, then phrase 9, which plays 3 and then 6
+	d.doc.set(Song::row(0, 5), 4);
+	d.doc.set(Song::chain(4, 0), 8);
+	d.doc.set(Song::chain(4, 1), 9);
+	d.doc.set(Song::step(9, 2), 48);
+	d.doc.set(Song::step(9, 2) + 2, 3);
+	d.doc.set(Song::step(9, 8), 50);
+	d.doc.set(Song::step(9, 8) + 2, 6);
+	d.doc.finish();
+	d.tap("LR");
+	CHECK_EQ(d.ed.place(), std::string("TRACK 5  INST 3"));
+	d.hold('S', "R");
+	CHECK_EQ(d.ed.place(), std::string("TRACK 5  INST 3"));
+	d.tap("D").hold('S', "R");
+	d.at(7, 0).tap("D");
+	CHECK_EQ(d.ed.place(), std::string("TRACK 5  INST 6"));
+	d.hold('O', "L");
+	CHECK_EQ(d.ed.track, 4);
+	d.ed.go(SCREEN_INST);
+	CHECK_EQ(d.ed.place(), std::string("")); // no track here
+}
 TEST(editor_a_groove_always_has_time_in_it) {
 	Desk d(SCREEN_GROOVE);
 	d.tap("D").hold('E', "O").tap("U").hold('E', "LLLLLLLL"); // one row, down to nothing
