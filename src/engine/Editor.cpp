@@ -1,0 +1,1267 @@
+#include "Editor.hpp"
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+
+namespace zhamba {
+
+const char* const kThemeNames[kThemes] = {"WINE", "NAVY", "LAGOON", "AMBER", "PAPER", "MONO"};
+
+static const char* const kClocks[] = {"4 PPQN", "8 PPQN", "12 PPQN", "24 PPQN"};
+static const char* const kRuns[] = {"TRIGGER", "GATE"};
+static const char* const kRanges[] = {"0-10V", ZH_PLUSMINUS "5V"};
+static const char* const kShortRanges[] = {"0-10", ZH_PLUSMINUS "5"};
+static const char* const kKeyNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static const char* const kDests[] = {"PITCH", "VEL", "MOD", "CC1", "CC2", "CC3", "CC4"};
+static const char* const kTypes[] = {"---", "AHD", "ADSR", "LFO"};
+static const char* const kShapes[] = {"SIN", "TRI", "DOWN", "UP", "SQR", "RND"};
+static const char* const kTrigs[] = {"FREE", "RETR", "ONCE"};
+static const char* const kInputs[] = {"A", "B", "C", "D"};
+static const char* const kOnOff[] = {"OFF", "ON"};
+static const char* const kOctaves[] = {"V/OCT", "1 OCT", "2 OCT", "3 OCT", "4 OCT", "5 OCT"};
+static const char* const kScaleNames[] = {"CHROMATIC", "MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "LOCRIAN", "HARM MINOR", "MELO MINOR",
+	"PENTA MAJOR", "PENTA MINOR", "BLUES", "WHOLE TONE"};
+static const char kNameCharacters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+#./&";
+
+// The commands as they lie in the list of all of them: a column for each kind.
+static const char* const kPick[5][9] = {
+	{"PITCH", "ARP", "SLD", "VIB", "TSP", nullptr},
+	{"PLAY", "CHA", "DEL", "KIL", "RET", "REP", "RND", "INS", nullptr},
+	{"OUTPUT", "VEL", "MOD", "CC1", "CC2", "CC3", "CC4", nullptr},
+	{"SONG", "HOP", "GRV", "TBL", "TMP", nullptr},
+	{"INPUT", "NTE", "INP", "IFH", "JMP", "HLD", "REV", nullptr},
+};
+
+template <typename T>
+static T clamp(T v, T lo, T hi) { return v < lo ? lo : v > hi ? hi : v; }
+static std::string format(const char* f, ...) __attribute__((format(printf, 1, 2)));
+static std::string format(const char* f, ...) {
+	char s[160];
+	va_list a;
+	va_start(a, f);
+	std::vsnprintf(s, sizeof s, f, a);
+	va_end(a);
+	return s;
+}
+static std::string counted(int n, const char* word) { return format("%d %s%s", n, word, n == 1 ? "" : "s"); }
+// a number with a sign and no more digits than it needs
+static std::string plus(double v, int digits) {
+	std::string s = format("%.*f", digits, v);
+	if (s.find('.') != std::string::npos) {
+		while (s.back() == '0')
+			s.pop_back();
+		if (s.back() == '.')
+			s.pop_back();
+	}
+	if (s == "-0")
+		s = "0";
+	return v > 0 && s != "0" ? "+" + s : s;
+}
+
+int Editor::pickColumns() { return 5; }
+const char* const* Editor::pickColumn(int x) { return kPick[x]; }
+static int pickLength(int x) {
+	int n = 0;
+	while (kPick[x][n + 1])
+		n++;
+	return n;
+}
+
+// The map: PROJECT, GROOVE and MODS above SONG, CHAIN, PHRASE, INST and TABLE.
+int Editor::leadsTo(ScreenId from, Key k) {
+	static const signed char map[kScreens][4] = {
+		// left, down, up, right
+		{-1, -1, SCREEN_PROJECT, SCREEN_CHAIN},
+		{SCREEN_SONG, -1, SCREEN_PROJECT, SCREEN_PHRASE},
+		{SCREEN_CHAIN, -1, SCREEN_GROOVE, SCREEN_INST},
+		{SCREEN_PHRASE, -1, SCREEN_MODS, SCREEN_TABLE},
+		{SCREEN_INST, -1, SCREEN_MODS, -1},
+		{-1, SCREEN_SONG, -1, SCREEN_GROOVE},
+		{SCREEN_PROJECT, SCREEN_PHRASE, -1, SCREEN_MODS},
+		{SCREEN_GROOVE, SCREEN_INST, -1, -1},
+	};
+	return k <= KEY_RIGHT ? map[from][k] : -1;
+}
+
+// ---- Where things are.
+
+int Editor::rows() const { return screen == SCREEN_SONG ? kSongRows : kSteps; }
+int Editor::columns() const {
+	switch (screen) {
+		case SCREEN_SONG: return kTracks;
+		case SCREEN_CHAIN: return 2;
+		case SCREEN_PHRASE: return 9;
+		case SCREEN_TABLE: return 8;
+		default: return 1;
+	}
+}
+
+Editor::Cell Editor::cell(int row, int col) const {
+	Cell c = {0, TICKS};
+	switch (screen) {
+		case SCREEN_SONG: c.off = Song::row(row, col); c.kind = CHAIN; break;
+		case SCREEN_CHAIN: c.off = Song::chain(chain, row) + col; c.kind = col ? TSP : PHRASE; break;
+		case SCREEN_PHRASE: c.off = Song::step(phrase, row) + col; c.kind = col == 0 ? NOTE : col == 1 ? VEL : col == 2 ? INST : col % 2 ? CMD : VALUE; break;
+		case SCREEN_TABLE: c.off = Song::table(table, row) + col; c.kind = col == 0 ? TSP : col == 1 ? VEL : col % 2 ? VALUE : CMD; break;
+		default: c.off = Song::groove(groove, row); break;
+	}
+	return c;
+}
+
+static Editor::Field number(int off, const char* label, int x, int min, int max, int def, Editor::Field::Type type = Editor::Field::NUMBER) {
+	Editor::Field f = {off, type, label, x, min, max, def, nullptr, -1};
+	return f;
+}
+template <int N>
+static Editor::Field list(int off, const char* label, int x, const char* const (&names)[N], int def = 0) {
+	Editor::Field f = {off, Editor::Field::LIST, label, x, 0, N - 1, def, names, -1};
+	return f;
+}
+
+Editor::Fields Editor::fields() const {
+	Fields f;
+	auto row = [&](std::vector<Field> r) { f.push_back(r); };
+	if (screen == SCREEN_INST) {
+		const int i = Song::inst(inst);
+		std::vector<Field> name;
+		for (int n = 0; n < 8; n++)
+			name.push_back(number(i + INST_NAME + n, "NAME", 62 + n * 8, 0, 0, ' ', Field::CHAR));
+		row(name);
+		row({number(i + INST_TRANSPOSE, "TRANSPOSE", 62, -60, 60, 0, Field::TRANSPOSE), number(i + INST_GATE, "GATE", 220, 0, 255, 0, Field::GATE)});
+		row({number(i + INST_TABLE, "TABLE", 62, 0, kTables - 1, inst, Field::TABLE), number(i + INST_TABLE_SPEED, "TABLE SPEED", 220, 0, 255, 1)});
+		row({number(i + INST_ARP_SPEED, "ARP SPEED", 62, 1, 255, 1)});
+		for (int c = 0; c < kCcs; c++) {
+			std::vector<Field> r;
+			const int o = Song::cc(inst, c, 0);
+			for (int n = 0; c && n < 6; n++)
+				r.push_back(number(o + n, "NAME", 40 + n * 8, 0, 0, ' ', Field::CHAR));
+			r.push_back(list(o + CC_RANGE, "RANGE", 96, kRanges));
+			r.push_back(number(o + CC_VALUE, "VALUE", 146, 0, 255, 0));
+			for (Field& q : r)
+				q.cc = c;
+			row(r);
+		}
+	}
+	else if (screen == SCREEN_MODS) {
+		for (int k = 0; k < kMods; k++) {
+			const int o = Song::mod(inst, k, 0), x = 118, wide = 56, narrow = 43;
+			row({list(o, "TYPE", x, kTypes), list(o + 1, "TO", x + wide, kDests), number(o + 2, "AMOUNT", x + 2 * wide, -127, 127, 127, Field::AMOUNT)});
+			switch (at(o)) {
+				case MOD_AHD: row({number(o + 3, "ATTACK", x, 0, 255, 0), number(o + 4, "HOLD", x + wide, 0, 255, 0), number(o + 5, "DECAY", x + 2 * wide, 0, 255, 12)}); break;
+				case MOD_ADSR:
+					row({number(o + 3, "ATTACK", x, 0, 255, 0), number(o + 4, "DECAY", x + narrow, 0, 255, 12), number(o + 5, "SUSTAIN", x + 2 * narrow, 0, 255, 128),
+						number(o + 6, "RELEASE", x + 3 * narrow, 0, 255, 12)});
+					break;
+				case MOD_LFO: row({list(o + 3, "SHAPE", x, kShapes), number(o + 4, "STEPS", x + wide, 1, 255, 16), list(o + 5, "TRIG", x + 2 * wide, kTrigs)}); break;
+				default: row({});
+			}
+		}
+	}
+	else if (screen == SCREEN_PROJECT) {
+		const int j = Song::PROJ, x = 84;
+		row({number(j + PROJ_TEMPO, "TEMPO", x, kMinTempo, kMaxTempo, 120, Field::TEMPO)});
+		row({number(j + PROJ_TRANSPOSE, "TRANSPOSE", x, -60, 60, 0, Field::TRANSPOSE)});
+		row({list(j + PROJ_KEY, "KEY", x, kKeyNames), list(j + PROJ_SCALE, "SCALE", x + 28, kScaleNames)});
+		row({list(j + PROJ_CLOCK, "CLOCK IN", x, kClocks)});
+		row({list(j + PROJ_RUN, "RUN IN", x, kRuns)});
+		std::vector<Field> inputs;
+		for (int k = 0; k < 4; k++)
+			inputs.push_back(list(j + PROJ_RANGE + k, "INPUTS", x + 8 + 51 * k, kShortRanges));
+		row(inputs);
+		row({list(j + PROJ_REC_PITCH, "PITCH", x + 27, kInputs), list(j + PROJ_REC_GATE, "GATE", x + 71, kInputs, 1), number(j + PROJ_REC_VEL, "VEL", x + 111, 0, 3, kNone, Field::REC_VEL)});
+		row({list(j + PROJ_REC_RANGE, "RECORD RANGE", x, kOctaves)});
+		row({list(j + PROJ_PREVIEW, "NOTE PREVIEW", x, kOnOff, 1)});
+		row({list(j + PROJ_THEME, "THEME", x, kThemeNames)});
+		row({number(-1, "NEW SONG", x, 0, 0, 0, Field::NEW_SONG)});
+	}
+	return f;
+}
+
+Editor::Field Editor::field() const {
+	const Fields f = fields();
+	const std::vector<Field>& r = f[std::min<size_t>(cursor().row, f.size() - 1)];
+	return r[std::min<size_t>(cursor().col, r.size() - 1)];
+}
+
+Editor::Box Editor::selection() const {
+	const Box b = {std::min(sel.r0, sel.r1), std::min(sel.c0, sel.c1), std::max(sel.r0, sel.r1), std::max(sel.c0, sel.c1)};
+	return b;
+}
+
+// ---- Keys.
+
+void Editor::message(Message::Type t, int a, int b, int c, int d, int e) {
+	const Message m = {t, (int16_t) a, (int16_t) b, (int16_t) c, (int16_t) d, (int16_t) e};
+	if (send)
+		send(m);
+}
+
+void Editor::keyDown(Key k, double time) {
+	if (isHeld(k))
+		return;
+	held |= 1 << k;
+	now = time;
+	press(k);
+	mendGroove();
+}
+
+void Editor::press(Key k) {
+	switch (k) {
+		case KEY_EDIT:
+			if (isHeld(KEY_SHIFT) && selecting)
+				return selFresh ? clone() : interpolate();
+			if (isHeld(KEY_SHIFT))
+				return paste();
+			if (isHeld(KEY_OPTION))
+				return cut();
+			return edit();
+		case KEY_OPTION:
+			if (isHeld(KEY_EDIT)) {
+				stopPreview();
+				return cut();
+			}
+			if (isHeld(KEY_SHIFT))
+				return select();
+			if (selecting) {
+				copy();
+				selecting = false;
+			}
+			return;
+		case KEY_SHIFT:
+			if (isHeld(KEY_OPTION) && !selecting) {
+				muteHeld = true;
+				muteBefore = muted;
+				soloBefore = solo;
+				muted ^= 1 << track;
+				solo = -1;
+				sendMute();
+			}
+			return;
+		case KEY_PLAY:
+			if (isHeld(KEY_SHIFT) && isHeld(KEY_OPTION)) {
+				muteHeld = false;
+				muted = 0;
+				solo = -1;
+				return sendMute();
+			}
+			if (isHeld(KEY_OPTION)) {
+				muteHeld = true;
+				muteBefore = muted;
+				soloBefore = solo;
+				solo = solo == track ? -1 : track;
+				muted = solo < 0 ? 0 : 255 & ~(1 << track);
+				return sendMute();
+			}
+			if (isHeld(KEY_EDIT)) {
+				unfresh();
+				stopPreview();
+				if (screen == SCREEN_INST || screen == SCREEN_MODS || screen == SCREEN_TABLE)
+					return preview(last[NOTE], 100);
+				return toggleArm();
+			}
+			return play(isHeld(KEY_SHIFT));
+		default: arrow(k, false);
+	}
+}
+
+void Editor::keyUp(Key k) {
+	if (!isHeld(k))
+		return;
+	held &= ~(1 << k);
+	if (k == KEY_EDIT) {
+		fresh = false;
+		stopPreview();
+		if (picking)
+			endPick();
+	}
+	// Option let go first keeps a mute or a solo; the other key let go first takes it back
+	if (muteHeld && (k == KEY_SHIFT || k == KEY_PLAY)) {
+		if (isHeld(KEY_OPTION)) {
+			muted = muteBefore;
+			solo = soloBefore;
+			sendMute();
+		}
+		muteHeld = false;
+	}
+	if (k == KEY_OPTION)
+		muteHeld = false;
+	if (k == KEY_SHIFT)
+		selFresh = false;
+	if (!held && armed < 0)
+		doc.finish();
+}
+
+void Editor::keyRepeat(Key k) {
+	if (k > KEY_RIGHT || !isHeld(k))
+		return;
+	arrow(k, true);
+	mendGroove();
+}
+
+void Editor::releaseAll() {
+	for (int k = 0; k < kKeys; k++)
+		keyUp((Key) k);
+}
+
+void Editor::arrow(Key k, bool repeated) {
+	const int dx = k == KEY_LEFT ? -1 : k == KEY_RIGHT ? 1 : 0, dy = k == KEY_UP ? -1 : k == KEY_DOWN ? 1 : 0;
+	fresh = wiping = false;
+	if (picking)
+		return movePick(dx, dy);
+	if (isHeld(KEY_EDIT))
+		return selecting ? shift(dx, dy) : change(dx, -dy);
+	if (isHeld(KEY_SHIFT) && !selecting) {
+		const int to = leadsTo(screen, k);
+		if (repeated || to < 0)
+			return;
+		if (screen <= SCREEN_PHRASE)
+			follow();
+		return go((ScreenId) to);
+	}
+	if (isHeld(KEY_OPTION) && !selecting)
+		return jump(dx, dy);
+	move(dx, dy);
+}
+
+// ---- Moving about.
+
+void Editor::move(int dx, int dy) {
+	Cursor& c = cursor();
+	if (isGrid()) {
+		const int n = rows();
+		c.row = screen == SCREEN_SONG ? clamp(c.row + dy, 0, n - 1) : (c.row + dy + n) % n;
+		c.col = clamp(c.col + dx, 0, columns() - 1);
+		if (screen == SCREEN_SONG) {
+			track = c.col;
+			scroll();
+		}
+		if (selecting) {
+			selFresh = false;
+			sel.r1 = c.row;
+			sel.c1 = c.col;
+		}
+		return follow();
+	}
+	const Fields f = fields();
+	c.col = std::min<int>(c.col, (int) f[c.row].size() - 1);
+	if (dy) {
+		const int x = f[c.row][c.col].x, end = (int) f.size() - 1;
+		int r = clamp(c.row + dy, 0, end);
+		while (f[r].empty() && r > 0 && r < end)
+			r += dy;
+		if (!f[r].empty()) {
+			int best = 0;
+			for (int i = 1; i < (int) f[r].size(); i++)
+				if (std::abs(f[r][i].x - x) < std::abs(f[r][best].x - x))
+					best = i;
+			c.row = r;
+			c.col = best;
+		}
+	}
+	c.col = clamp(c.col + dx, 0, (int) f[c.row].size() - 1);
+}
+
+void Editor::scroll() {
+	const int r = cursors[SCREEN_SONG].row;
+	songTop = clamp(songTop, std::max(0, r - 15), std::min(r, kSongRows - 16));
+}
+
+// The path: what the screens to the right will show.
+void Editor::follow() {
+	if (screen == SCREEN_SONG) {
+		const int v = at(Song::row(cursor().row, cursor().col));
+		if (v != kNone) {
+			chain = v;
+			const int p = at(Song::chain(v, 0));
+			if (p != kNone) {
+				phrase = p;
+				cursors[SCREEN_CHAIN].row = 0;
+			}
+		}
+		inst = track;
+	}
+	else if (screen == SCREEN_CHAIN) {
+		const int v = at(Song::chain(chain, cursor().row));
+		if (v != kNone)
+			phrase = v;
+	}
+	else if (screen == SCREEN_PHRASE)
+		pointInst();
+}
+
+void Editor::pointInst() {
+	if (screen != SCREEN_PHRASE)
+		return;
+	const Cursor& c = cursor();
+	int i = kNone;
+	for (int r = c.row; i >= kInstruments && r >= 0; r--)
+		i = at(Song::step(phrase, r) + 2);
+	if (i < kInstruments) {
+		inst = i;
+		const int t = at(Song::inst(i, INST_TABLE));
+		if (t < kTables)
+			table = t;
+	}
+	if (c.col >= 3) {
+		const int off = Song::step(phrase, c.row) + 3 + (c.col - 3) / 2 * 2;
+		if (at(off) == CMD_TBL)
+			table = at(off + 1) % kTables;
+		if (at(off) == CMD_GRV)
+			groove = at(off + 1) % kGrooves;
+	}
+}
+
+void Editor::go(ScreenId to) {
+	selecting = wiping = false;
+	if (to == SCREEN_TABLE && screen == SCREEN_INST && at(Song::inst(inst, INST_TABLE)) < kTables)
+		table = at(Song::inst(inst, INST_TABLE));
+	screen = to;
+	if (to == SCREEN_SONG) {
+		cursor().col = track;
+		scroll();
+	}
+	if (!isGrid()) {
+		const Fields f = fields();
+		cursor().row = std::min<int>(cursor().row, (int) f.size() - 1);
+		if (f[cursor().row].empty())
+			cursor().row--;
+	}
+}
+
+// Option and the arrows: the next track, phrase, chain, instrument, table or groove.
+void Editor::jump(int dx, int dy) {
+	Cursor &song = cursors[SCREEN_SONG], &inChain = cursors[SCREEN_CHAIN];
+	switch (screen) {
+		case SCREEN_SONG:
+			if (dy) {
+				song.row = clamp(song.row + dy * 16, 0, kSongRows - 1);
+				scroll();
+				follow();
+			}
+			break;
+		case SCREEN_CHAIN:
+		case SCREEN_PHRASE:
+			if (dx) {
+				track = clamp(track + dx, 0, kTracks - 1);
+				song.col = track;
+				const int v = at(Song::row(song.row, track));
+				if (v != kNone) {
+					chain = v;
+					int p = at(Song::chain(v, inChain.row));
+					if (p == kNone) {
+						inChain.row = 0;
+						p = at(Song::chain(v, 0));
+					}
+					if (p != kNone)
+						phrase = p;
+				}
+				inst = track;
+			}
+			else if (screen == SCREEN_PHRASE) {
+				const int r = inChain.row + dy;
+				if (r >= 0 && r < kSteps && at(Song::chain(chain, r)) != kNone) {
+					inChain.row = r;
+					phrase = at(Song::chain(chain, r));
+				}
+			}
+			else {
+				const int r = clamp(song.row + dy, 0, kSongRows - 1), v = at(Song::row(r, track));
+				if (v != kNone) {
+					song.row = r;
+					scroll();
+					chain = v;
+				}
+			}
+			pointInst();
+			break;
+		case SCREEN_INST:
+		case SCREEN_MODS:
+			inst = clamp(inst + dx + dy, 0, kInstruments - 1);
+			if (fields()[cursor().row].empty())
+				cursor().row--;
+			break;
+		case SCREEN_TABLE: table = clamp(table + dx + dy * 16, 0, kTables - 1); break;
+		case SCREEN_GROOVE: groove = clamp(groove + dx + dy * 16, 0, kGrooves - 1); break;
+		default: break;
+	}
+}
+
+void Editor::clickCell(int row, int col) {
+	selecting = wiping = false;
+	cursor().row = row;
+	cursor().col = col;
+	if (screen == SCREEN_SONG)
+		track = col;
+	if (isGrid())
+		follow();
+}
+
+void Editor::clickInstrument(int i) {
+	inst = clamp(i, 0, kInstruments - 1);
+	go(screen == SCREEN_MODS ? SCREEN_MODS : SCREEN_INST);
+}
+
+void Editor::songReplaced() {
+	selecting = picking = fresh = wiping = false;
+	if (!isGrid()) {
+		if (fields()[cursor().row].empty())
+			cursor().row--;
+		return;
+	}
+	const Cell c = cell(cursor().row, cursor().col);
+	if (c.kind != CMD && c.kind != VALUE && at(c.off) < kOff)
+		last[c.kind] = at(c.off);
+}
+
+// ---- Edit.
+
+void Editor::unfresh() {
+	if (fresh)
+		doc.takeBack(freshAt);
+	fresh = false;
+}
+
+void Editor::fit(int off) { // a command's value, to what the command takes
+	const int c = at(off), v = at(off + 1);
+	if (!c)
+		set(off + 1, 0);
+	else if (commandReadsInput(c)) {
+		if (v < 0xa0 || v > 0xdf)
+			set(off + 1, 0xa0);
+		else if ((v & 15) > commandDigitMax(c))
+			set(off + 1, v & 0xf0);
+	}
+	else if (v > commandMax(c))
+		set(off + 1, 0);
+}
+
+void Editor::insertCommand(int off) {
+	set(off, last[CMD]);
+	set(off + 1, last[VALUE]);
+	fit(off);
+}
+
+void Editor::edit() {
+	const int key = (screen * 256 + cursor().row) * 256 + cursor().col;
+	const bool twice = now - tapped < .32 && tapCell == key;
+	tapped = twice ? -1e9 : now;
+	tapCell = key;
+	if (!isGrid()) {
+		if (field().type == Field::NEW_SONG) {
+			if (wiping)
+				newSong();
+			wiping = !wiping;
+		}
+		return;
+	}
+	if (selecting)
+		return;
+	const Cell c = cell(cursor().row, cursor().col);
+	const int v = at(c.off);
+	if (c.kind == CMD ? !v : c.kind == VALUE ? !at(c.off - 1) : v == kNone) {
+		fresh = true;
+		freshAt = doc.openLength();
+	}
+	if (twice) {
+		const int n = unused(c.kind, c.off);
+		if (n >= 0) {
+			set(c.off, n);
+			if (c.kind != VALUE)
+				last[c.kind] = n;
+			return follow();
+		}
+	}
+	switch (c.kind) {
+		case NOTE:
+			if (v == kNone) {
+				set(c.off, last[NOTE]);
+				set(c.off + 1, last[VEL]);
+				set(c.off + 2, inst);
+			}
+			else if (v != kOff)
+				last[NOTE] = v;
+			pointInst();
+			if (at(c.off) < kNotes)
+				preview(at(c.off), at(c.off + 1));
+			break;
+		case INST:
+			if (v == kNone)
+				set(c.off, inst);
+			else
+				last[INST] = v;
+			pointInst();
+			break;
+		case VEL:
+			if (v == kNone)
+				set(c.off, screen == SCREEN_TABLE ? 127 : last[VEL]);
+			else
+				last[VEL] = v;
+			break;
+		case CMD:
+			if (!v)
+				insertCommand(c.off);
+			else {
+				last[CMD] = v;
+				last[VALUE] = at(c.off + 1);
+			}
+			break;
+		case VALUE:
+			if (!at(c.off - 1))
+				insertCommand(c.off - 1);
+			else
+				last[VALUE] = v;
+			break;
+		case CHAIN:
+		case PHRASE:
+		case TICKS:
+			if (v == kNone)
+				set(c.off, last[c.kind]);
+			else
+				last[c.kind] = v;
+			follow();
+			break;
+		default: break;
+	}
+}
+
+void Editor::change(int dx, int dy) {
+	if (!isGrid())
+		return changeField(dx, dy);
+	const Cell c = cell(cursor().row, cursor().col);
+	const int v = at(c.off);
+	const Song& song = doc.song();
+	int max = 255;
+	switch (c.kind) {
+		case NOTE: {
+			if (v == kNone || v == kOff)
+				return;
+			int n = v + dy * 12;
+			if (dx) { // the next note of the scale
+				const int mask = kScaleList[at(Song::proj(PROJ_SCALE)) % kScales].mask, key = at(Song::proj(PROJ_KEY));
+				do
+					n += dx;
+				while (n >= 0 && n < kNotes && !(mask >> ((n - key + 12) % 12) & 1));
+			}
+			if (n < 0 || n >= kNotes)
+				return;
+			set(c.off, n);
+			last[NOTE] = n;
+			return preview(n, at(c.off + 1));
+		}
+		case CMD:
+			if (dy)
+				return startPick(c.off, v ? v : last[CMD]);
+			set(c.off, (std::max(v, 0) - 1 + dx + kCommands - 1) % (kCommands - 1) + 1);
+			fit(c.off);
+			last[CMD] = at(c.off);
+			return;
+		case TSP: return set(c.off, clamp(s8((uint8_t) v) + dx + dy * 12, -128, 127) & 255);
+		case TICKS:
+			if (dy && v != kNone) { // swing: what this row gets, its neighbour gives
+				const int other = Song::groove(groove, cursor().row ^ 1), w = song.b[other];
+				if (w != kNone && v + dy >= 1 && w - dy >= 1) {
+					set(c.off, v + dy);
+					set(other, w - dy);
+				}
+				return;
+			}
+			max = kOff;
+			break;
+		case VALUE: {
+			const int cmd = at(c.off - 1);
+			if (!cmd)
+				return;
+			if (commandReadsInput(cmd)) {
+				set(c.off, clamp((v >> 4) + dy, 10, 13) << 4 | clamp((v & 15) + dx, 0, (int) commandDigitMax(cmd)));
+				last[VALUE] = at(c.off);
+				return;
+			}
+			max = commandMax(cmd);
+			break;
+		}
+		case INST: max = kInstruments - 1; break;
+		case VEL: max = 127; break;
+		default: max = kOff; break;
+	}
+	if (v == kNone && c.kind != VALUE)
+		return edit();
+	set(c.off, clamp(v + dx + dy * (c.kind == INST ? 1 : 16), 0, max));
+	last[c.kind] = at(c.off);
+	pointInst();
+	follow();
+}
+
+void Editor::changeField(int dx, int dy) {
+	const Field f = field();
+	const int v = f.off >= 0 ? at(f.off) : 0;
+	switch (f.type) {
+		case Field::CHAR: {
+			const int n = (int) sizeof kNameCharacters - 1;
+			const char* p = v ? std::strchr(kNameCharacters, v) : nullptr;
+			return set(f.off, kNameCharacters[((p ? (int) (p - kNameCharacters) : 0) + dx - dy + n) % n]);
+		}
+		case Field::TEMPO: {
+			const int bpm = clamp(doc.song().tempo() + dx + dy * 10, f.min, f.max);
+			set(f.off, bpm >> 8);
+			return set(f.off + 1, bpm & 255);
+		}
+		case Field::LIST:
+			set(f.off, clamp(v + dx + dy, 0, f.max));
+			if (f.list == kTypes && at(f.off) != v) { // another kind of modulator starts from its own values
+				for (int k = 3; k < MOD_SIZE; k++)
+					set(f.off + k, 0);
+				const Fields all = fields();
+				for (const Field& q : all[cursor().row + 1])
+					set(q.off, q.def);
+			}
+			return;
+		case Field::TRANSPOSE:
+		case Field::AMOUNT: return set(f.off, clamp(s8((uint8_t) v) + dx + dy * (f.type == Field::AMOUNT ? 16 : 12), f.min, f.max) & 255);
+		case Field::TABLE:
+		case Field::REC_VEL: {
+			const int n = clamp((v == kNone ? -1 : v) + dx + dy * (f.type == Field::TABLE ? 16 : 1), -1, f.max);
+			return set(f.off, n < 0 ? (int) kNone : n);
+		}
+		case Field::GATE:
+		case Field::NUMBER: return set(f.off, clamp(v + dx + dy * 16, f.min, f.max));
+		case Field::NEW_SONG: return;
+	}
+}
+
+// Edit and Option: delete, or cut the selection.
+void Editor::cut() {
+	if (fresh) { // Edit went down first, on an empty cell
+		const Cell c = cell(cursor().row, cursor().col);
+		unfresh();
+		if (c.kind == NOTE)
+			set(c.off, kOff);
+		return;
+	}
+	if (selecting) {
+		copy();
+		const Box b = selection();
+		for (int r = b.r0; r <= b.r1; r++)
+			for (int k = b.c0; k <= b.c1; k++)
+				clear(cell(r, k));
+		selecting = false;
+		return;
+	}
+	if (!isGrid()) {
+		const Field f = field();
+		if (f.type == Field::TEMPO) {
+			set(f.off, 0);
+			set(f.off + 1, f.def);
+		}
+		else if (f.off >= 0)
+			set(f.off, f.def & 255);
+		if (f.list == kTypes)
+			for (int k = 3; k < MOD_SIZE; k++)
+				set(f.off + k, 0);
+		return;
+	}
+	const Cell c = cell(cursor().row, cursor().col);
+	const int v = at(c.off);
+	switch (c.kind) {
+		case NOTE:
+			if (v == kNone)
+				return set(c.off, kOff);
+			if (v != kOff) {
+				last[NOTE] = v;
+				if (at(c.off + 1) != kNone)
+					last[VEL] = at(c.off + 1);
+			}
+			for (int k = 0; k < 3; k++)
+				set(c.off + k, kNone);
+			return;
+		case CMD:
+			if (v) {
+				last[CMD] = v;
+				last[VALUE] = at(c.off + 1);
+			}
+			break;
+		case CHAIN:
+		case PHRASE:
+		case TICKS:
+			if (v != kNone)
+				last[c.kind] = v;
+			break;
+		default: break;
+	}
+	clear(c);
+}
+
+void Editor::clear(const Cell& c) {
+	switch (c.kind) {
+		case CMD:
+			set(c.off, 0);
+			set(c.off + 1, 0);
+			break;
+		case VALUE:
+			if (selecting)
+				set(c.off - 1, 0);
+			set(c.off, commandReadsInput(at(c.off - 1)) ? 0xa0 : 0);
+			break;
+		case TSP: set(c.off, 0); break;
+		default: set(c.off, kNone); break;
+	}
+}
+
+// A groove has one row at least, and time passes in it.
+void Editor::mendGroove() {
+	if (screen != SCREEN_GROOVE)
+		return;
+	const int first = Song::groove(groove, 0), n = doc.song().grooveLength(groove);
+	if (at(first) == kNone)
+		return set(first, 6);
+	for (int r = 0; r < n; r++)
+		if (at(first + r))
+			return;
+	set(first + (cursor().row < n ? cursor().row : 0), 1);
+}
+
+// ---- Selecting.
+
+void Editor::select() {
+	if (!isGrid())
+		return;
+	const int r = cursor().row, c = cursor().col, w = columns() - 1;
+	if (!selecting) {
+		const Box b = {r, c, r, c};
+		sel = b;
+		selecting = selFresh = true;
+		selMode = 0;
+		return;
+	}
+	selFresh = false;
+	selMode = (selMode + 1) % 3; // the cell, the row, everything
+	const int top = selMode < 2 ? r : screen == SCREEN_SONG ? songTop : 0;
+	const int foot = selMode < 2 ? r : screen == SCREEN_SONG ? songTop + 15 : rows() - 1;
+	const Box b = {top, selMode ? 0 : c, foot, selMode ? w : c};
+	sel = b;
+}
+
+void Editor::copy() {
+	const Box b = selection();
+	clipboard.clear();
+	for (int r = b.r0; r <= b.r1; r++) {
+		std::vector<Copied> row;
+		for (int k = b.c0; k <= b.c1; k++) {
+			const Cell c = cell(r, k);
+			const Copied q = {c.kind, at(c.off)};
+			row.push_back(q);
+		}
+		clipboard.push_back(row);
+	}
+}
+
+void Editor::paste() { // onto columns of the same kind: from the cursor on, or else the first that fit
+	if (clipboard.empty() || !isGrid())
+		return;
+	const int n = (int) clipboard[0].size(), w = columns(), top = cursor().row;
+	auto fits = [&](int a) {
+		for (int k = 0; k < n; k++)
+			if (a + k >= w || cell(0, a + k).kind != clipboard[0][k].kind)
+				return false;
+		return true;
+	};
+	int from = cursor().col;
+	if (!fits(from))
+		for (from = 0; from < w && !fits(from);)
+			from++;
+	if (from >= w)
+		return;
+	for (int r = 0; r < (int) clipboard.size() && top + r < rows(); r++) {
+		for (int k = 0; k < n; k++)
+			set(cell(top + r, from + k).off, clipboard[r][k].value);
+		for (int k = 0; k < n; k++) {
+			const Cell c = cell(top + r, from + k);
+			if (c.kind == CMD || c.kind == VALUE)
+				fit(c.kind == CMD ? c.off : c.off - 1);
+		}
+	}
+	follow();
+}
+
+// Edit and the arrows with a selection: left and right change its values, up and down move it.
+void Editor::shift(int dx, int dy) {
+	const Box b = selection();
+	if (dx) {
+		static const int max[kKinds] = {kOff, kOff, kNotes - 1, 127, kInstruments - 1, 0, 0, 0, kOff};
+		for (int r = b.r0; r <= b.r1; r++)
+			for (int k = b.c0; k <= b.c1; k++) {
+				const Cell c = cell(r, k);
+				const int v = at(c.off);
+				if (c.kind == TSP)
+					set(c.off, clamp(s8((uint8_t) v) + dx, -128, 127) & 255);
+				else if (c.kind == VALUE) {
+					const int cmd = at(c.off - 1);
+					if (cmd && commandReadsInput(cmd))
+						set(c.off, (v & 0xf0) | clamp((v & 15) + dx, 0, (int) commandDigitMax(cmd)));
+					else if (cmd)
+						set(c.off, clamp(v + dx, 0, (int) commandMax(cmd)));
+				}
+				else if (c.kind != CMD && v != kNone && !(c.kind == NOTE && v == kOff))
+					set(c.off, clamp(v + dx, 0, max[c.kind]));
+			}
+		return;
+	}
+	if (!dy || b.r0 + dy < 0 || b.r1 + dy >= rows())
+		return;
+	// the row in the way goes to the other end
+	const int edge = dy > 0 ? b.r1 + 1 : b.r0 - 1, back = dy > 0 ? b.r0 : b.r1;
+	for (int k = b.c0; k <= b.c1; k++) {
+		const uint8_t moved = at(cell(edge, k).off);
+		for (int r = edge; r != back; r -= dy)
+			set(cell(r, k).off, at(cell(r - dy, k).off));
+		set(cell(back, k).off, moved);
+		for (int r = std::min(edge, back); r <= std::max(edge, back); r++) // a value may have come to another command
+			if (cell(r, k).kind == VALUE && k == b.c0)
+				fit(cell(r, k).off - 1);
+			else if (cell(r, k).kind == CMD && k == b.c1)
+				fit(cell(r, k).off);
+	}
+	sel.r0 += dy;
+	sel.r1 += dy;
+	cursor().row += dy;
+	if (screen == SCREEN_SONG)
+		scroll();
+}
+
+void Editor::interpolate() {
+	const Box b = selection();
+	if (b.c0 != b.c1 || b.r1 - b.r0 < 2)
+		return;
+	const Cell first = cell(b.r0, b.c0), end = cell(b.r1, b.c0);
+	const int from = at(first.off), to = at(end.off);
+	if (first.kind == CMD || (first.kind != VALUE && first.kind != TSP && (from >= kOff || to >= kOff)))
+		return;
+	const int cmd = first.kind == VALUE ? at(first.off - 1) : 0;
+	if (first.kind == VALUE && (!cmd || commandReadsInput(cmd)))
+		return;
+	for (int r = b.r0; r <= b.r1; r++) {
+		const Cell c = cell(r, b.c0);
+		const double p = (double) (r - b.r0) / (b.r1 - b.r0);
+		if (c.kind == VALUE)
+			set(c.off - 1, cmd);
+		const double a = c.kind == TSP ? s8((uint8_t) from) : from, z = c.kind == TSP ? s8((uint8_t) to) : to;
+		set(c.off, (int) std::floor(a + (z - a) * p + .5) & 255);
+		if (c.kind == VALUE)
+			fit(c.off - 1);
+	}
+	selecting = false;
+}
+
+// ---- New ones and copies.
+
+bool Editor::isEmpty(int off, int size) const {
+	static const Song blank;
+	return std::memcmp(doc.song().b + off, blank.b + off, size) == 0;
+}
+
+// The first chain, phrase, table or groove that is empty and isn't used, or -1.
+int Editor::unused(Kind kind, int off) const {
+	std::vector<bool> used(256, false);
+	if (kind == CHAIN) {
+		for (int i = 0; i < kSongRows * kTracks; i++)
+			used[at(Song::SONG + i)] = true;
+		for (int i = 0; i < kChains; i++)
+			if (!used[i] && isEmpty(Song::chain(i, 0), kSteps * 2))
+				return i;
+	}
+	else if (kind == PHRASE) {
+		for (int i = 0; i < kChains * kSteps; i++)
+			used[at(Song::CHAIN + i * 2)] = true;
+		for (int i = 0; i < kPhrases; i++)
+			if (!used[i] && isEmpty(Song::step(i, 0), kSteps * 9))
+				return i;
+	}
+	else if (kind == VALUE && at(off - 1) == CMD_TBL) {
+		for (int i = kInstruments; i < kTables; i++) // the first eight are the instruments' own
+			if (isEmpty(Song::table(i, 0), kSteps * 8))
+				return i;
+	}
+	else if (kind == VALUE && at(off - 1) == CMD_GRV) {
+		for (int i = 1; i < kGrooves; i++)
+			if (isEmpty(Song::groove(i, 0), kSteps))
+				return i;
+	}
+	return -1;
+}
+
+void Editor::copyBytes(int from, int to, int n) {
+	for (int i = 0; i < n; i++)
+		set(to + i, at(from + i));
+}
+
+void Editor::clone() {
+	const Cell c = cell(cursor().row, cursor().col);
+	const int v = at(c.off), n = unused(c.kind, c.off);
+	selecting = false;
+	if (n < 0 || (c.kind != VALUE && v == kNone))
+		return;
+	switch (c.kind) {
+		case CHAIN: copyBytes(Song::chain(v, 0), Song::chain(n, 0), kSteps * 2); break;
+		case PHRASE: copyBytes(Song::step(v, 0), Song::step(n, 0), kSteps * 9); break;
+		case VALUE:
+			if (at(c.off - 1) == CMD_TBL)
+				copyBytes(Song::table(v % kTables, 0), Song::table(n, 0), kSteps * 8);
+			else
+				copyBytes(Song::groove(v % kGrooves, 0), Song::groove(n, 0), kSteps);
+			break;
+		default: return;
+	}
+	set(c.off, n);
+	last[c.kind] = n;
+	pointInst();
+	follow();
+	tapped = -1e9;
+}
+
+void Editor::newSong() {
+	Song blank;
+	blank.b[Song::proj(PROJ_THEME)] = at(Song::proj(PROJ_THEME));
+	doc.replace(blank);
+	message(Message::STOP);
+	chain = phrase = groove = 0;
+}
+
+// ---- Playing.
+
+void Editor::preview(int note, int vel) {
+	stopPreview();
+	if (screen == SCREEN_PHRASE && (playing || !at(Song::proj(PROJ_PREVIEW))))
+		return;
+	previewing = inst;
+	message(Message::PREVIEW, inst, note + s8(at(Song::proj(PROJ_TRANSPOSE))), vel > 127 ? 100 : vel);
+}
+
+void Editor::stopPreview() {
+	if (previewing >= 0)
+		message(Message::PREVIEW_OFF, previewing);
+	previewing = -1;
+}
+
+void Editor::play(bool song) {
+	if (playing && (!song || mode == PLAY_SONG))
+		return message(Message::STOP);
+	const int row = cursors[SCREEN_SONG].row;
+	if (song || screen == SCREEN_SONG || screen == SCREEN_PROJECT)
+		message(Message::PLAY, PLAY_SONG, 0, row);
+	else if (screen == SCREEN_CHAIN)
+		message(Message::PLAY, PLAY_CHAIN, track, row, chain);
+	else
+		message(Message::PLAY, PLAY_PHRASE, track, row, chain, phrase);
+}
+
+void Editor::toggleArm() { // a whole recording is one edit
+	armed = armed < 0 ? track : -1;
+	message(Message::ARM, armed);
+}
+
+// ---- The list of all commands: up or down with Edit held opens it, and letting go of Edit takes the one under the cursor.
+
+void Editor::startPick(int off, int cmd) {
+	picking = true;
+	pickOff = off;
+	pickX = 0;
+	pickY = 1;
+	const std::string name = commandName(cmd);
+	for (int x = 0; x < pickColumns(); x++)
+		for (int y = 1; y <= pickLength(x); y++)
+			if (name == kPick[x][y]) {
+				pickX = x;
+				pickY = y;
+			}
+}
+
+void Editor::movePick(int dx, int dy) {
+	pickX = (pickX + dx + pickColumns()) % pickColumns();
+	const int n = pickLength(pickX);
+	pickY = dy ? (pickY - 1 + dy + n) % n + 1 : std::min(pickY, n);
+}
+
+void Editor::endPick() {
+	picking = false;
+	set(pickOff, commandByName(kPick[pickX][pickY]));
+	fit(pickOff);
+	last[CMD] = at(pickOff);
+	last[VALUE] = at(pickOff + 1);
+}
+
+// ---- Words.
+
+std::string Editor::instName(int i) const {
+	std::string s((const char*) doc.song().b + Song::inst(i, INST_NAME), 8);
+	s.erase(s.find_last_not_of(' ') + 1);
+	return s.empty() ? s : " " + s;
+}
+std::string Editor::ccName(int c) const {
+	std::string s((const char*) doc.song().b + Song::cc(inst, c, 0), 6);
+	s.erase(s.find_last_not_of(' ') + 1);
+	return s.empty() ? s : " " + s;
+}
+
+std::string Editor::fieldText(const Field& f) const {
+	const int v = f.off >= 0 ? at(f.off) : 0;
+	switch (f.type) {
+		case Field::CHAR: return std::string(1, (char) v);
+		case Field::GATE: return v ? format("%02X", v) : "HOLD";
+		case Field::TABLE: return v < kTables ? format("%02X", v) : "--";
+		case Field::LIST: return f.list[std::min(v, f.max)];
+		case Field::TEMPO: return format("%d", doc.song().tempo());
+		case Field::AMOUNT: return format("%c%02X", s8((uint8_t) v) < 0 ? '-' : '+', std::abs(s8((uint8_t) v)));
+		case Field::REC_VEL: return v > 3 ? "--" : kInputs[v];
+		case Field::NEW_SONG: return "CLEAR";
+		default: return format("%02X", v);
+	}
+}
+
+// What a command does with its value.
+std::string Editor::describe(int cmd, int v) const {
+	const int x = v >> 4, y = v & 15;
+	const char in = "ABCD"[(x - 10) & 3];
+	const char *high = y ? "low" : "high", *name = commandName(cmd);
+	const bool inTable = screen == SCREEN_TABLE;
+	switch (cmd) {
+		case CMD_ARP: return v ? format("Arpeggio +%d +%d", x, y) : "Arpeggio off";
+		case CMD_CHA: return format("Chance %d%%", (int) std::floor(v / 2.55 + .5));
+		case CMD_DEL: return "Delay " + counted(v, "tick");
+		case CMD_GRV: return format("Groove %02X", v);
+		case CMD_HLD: return format("Repeat this step while input %c is %s", in, high);
+		case CMD_HOP:
+			if (inTable)
+				return format("Hop to row %X", y) + (x ? ", " + counted(x, "time") : "");
+			if (v == 255)
+				return "Stop the track";
+			return x ? format("Hop back to row %X, ", y) + counted(x, "time") : format("Hop to row %X of the next phrase", y);
+		case CMD_IFH: return format("Play if input %c is %s", in, high);
+		case CMD_INP: {
+			const int column = cursor().col - (inTable ? 2 : 3);
+			std::string of = "velocity";
+			if (column >= 2) {
+				const int off = cell(cursor().row, cursor().col - column % 2).off - 2;
+				of = at(off) ? format("%s %02X", commandName(at(off)), at(off + 1)) : "of nothing: no command on the left";
+			}
+			return format("Input %c sets how much ", in) + of + (y ? ", inverted" : "");
+		}
+		case CMD_INS: return format("Instrument %d", v) + instName(v % kInstruments);
+		case CMD_JMP: return format("Jump to the row input %c points at", in) + (y ? format(", of %d", y) : "");
+		case CMD_KIL: return v ? "Kill after " + counted(v, "tick") : "Kill";
+		case CMD_NTE: return format("Note from input %c, ", in) + (y ? "over " + counted(y, "octave") : "V/OCT");
+		case CMD_REP: return v ? format("Repeat, adding %02X each step", v) : "Repeat off";
+		case CMD_RET: return y ? "Retrigger every " + counted(y, "tick") + (x && x != 8 ? format(", velocity %+d", x < 8 ? -x * 8 : (x - 8) * 8) : "") : "Retrigger off";
+		case CMD_REV: return format("Play backwards while input %c is %s", in, high);
+		case CMD_RND: return format("Random, up to +%X and +%X", x, y);
+		case CMD_SLD: return "Slide over " + counted(v, "tick");
+		case CMD_TBL: return format("Table %02X", v);
+		case CMD_TMP: return format("Tempo %d BPM", std::max<int>(kMinTempo, v));
+		case CMD_TSP: return "Transpose " + plus(s8((uint8_t) v), 0);
+		case CMD_VEL: return format("Velocity %.1f V", v / 12.7);
+		case CMD_VIB: return y ? format("Vibrato, speed %d, depth %d", x, y) : "Vibrato off";
+		case CMD_MOD: return format("Mod %.1f V", doc.song().ccVolts(inst, 0, v));
+		case CMD_CC1:
+		case CMD_CC2:
+		case CMD_CC3:
+		case CMD_CC4: return name + ccName(cmd - CMD_CC1 + 1) + format(" %.1f V", doc.song().ccVolts(inst, cmd - CMD_CC1 + 1, v));
+	}
+	return "";
+}
+
+static std::string inGeneral(const std::string& name) {
+	static const char* const lines[][2] = {{"ARP", "Arpeggio: +x and +y semitones"}, {"SLD", "Slide to this note over xx ticks"}, {"VIB", "Vibrato: speed x, depth y"},
+		{"TSP", "Transpose the track"}, {"CHA", "Chance that what is to the left plays"}, {"DEL", "Delay the step by xx ticks"}, {"KIL", "Kill the note after xx ticks"},
+		{"RET", "Retrigger every y ticks, velocity by x"}, {"REP", "Repeat the last command, adding xx"}, {"RND", "Randomise the value on the left"},
+		{"INS", "Instrument for this note"}, {"VEL", "Velocity"}, {"MOD", "Mod"}, {"HOP", "Hop to row y of the next phrase"}, {"GRV", "Groove for this track"},
+		{"TBL", "Run a table"}, {"TMP", "Tempo"}, {"NTE", "Note from input x"}, {"INP", "Input x sets how much of the command on the left"},
+		{"IFH", "Play only if input x is high"}, {"JMP", "Jump to the row input x points at"}, {"HLD", "Repeat this step while input x is high"},
+		{"REV", "Play backwards while input x is high"}};
+	for (const auto& l : lines)
+		if (name == l[0])
+			return l[1];
+	return name;
+}
+
+std::string Editor::info() const {
+	if (picking)
+		return inGeneral(kPick[pickX][pickY]);
+	if (selecting)
+		return isHeld(KEY_SHIFT) ? "OPTION wider   EDIT clone" : isHeld(KEY_EDIT) ? ZH_LEFT ZH_RIGHT " change   " ZH_UP ZH_DOWN " move   OPTION cut" : "OPTION copy   EDIT+OPTION cut";
+	if (isHeld(KEY_SHIFT) && isHeld(KEY_OPTION))
+		return "PLAY all tracks on";
+	if (isHeld(KEY_SHIFT))
+		return ZH_LEFT ZH_RIGHT ZH_UP ZH_DOWN " screen  OPTION select  EDIT paste  PLAY song";
+	if (isHeld(KEY_OPTION)) {
+		static const char* const moves[kScreens] = {ZH_UP ZH_DOWN " 16 rows", ZH_LEFT ZH_RIGHT " track  " ZH_UP ZH_DOWN " chain", ZH_LEFT ZH_RIGHT " track  " ZH_UP ZH_DOWN " phrase",
+			ZH_LEFT ZH_RIGHT " instrument", ZH_LEFT ZH_RIGHT " table", "", ZH_LEFT ZH_RIGHT " groove", ZH_LEFT ZH_RIGHT " instrument"};
+		return std::string(moves[screen]) + "  EDIT delete  SHIFT mute  PLAY solo";
+	}
+	if (!isGrid()) {
+		const Field f = field();
+		const int v = f.off >= 0 ? at(f.off) : 0;
+		const std::string label = f.label;
+		if (f.type == Field::NEW_SONG)
+			return wiping || isHeld(KEY_EDIT) ? "EDIT again clears the song" : "";
+		if (isHeld(KEY_EDIT))
+			return ZH_LEFT ZH_RIGHT " small step   " ZH_UP ZH_DOWN " large step   OPTION delete";
+		if (f.type == Field::GATE)
+			return v ? "Gate closes after " + counted(v, "tick") : "Gate stays open until the next note";
+		if (f.type == Field::TRANSPOSE)
+			return "Transpose " + plus(s8((uint8_t) v), 0);
+		if (f.type == Field::AMOUNT)
+			return format("Amount %d%%", (int) std::floor(s8((uint8_t) v) / 1.27 + .5)) + (at(f.off - 1) == DEST_PITCH ? ", " + plus(s8((uint8_t) v) / 4., 1) + " semitones" : "");
+		if (label == "TABLE SPEED")
+			return v ? counted(v, "tick") + " a table row" : "One table row a note";
+		if (label == "ARP SPEED")
+			return counted(v, "tick") + " an arpeggio note";
+		if (label == "VALUE")
+			return (f.cc ? format("CC%d", f.cc) : "MOD") + format(" %.1f V when play starts", doc.song().ccVolts(inst, f.cc, v));
+		if (label == "ATTACK" || label == "HOLD" || label == "DECAY" || label == "RELEASE") {
+			std::string word = label;
+			for (size_t i = 1; i < word.size(); i++)
+				word[i] = (char) std::tolower(word[i]);
+			return word + " " + counted(v, "tick");
+		}
+		if (label == "SUSTAIN")
+			return format("Sustain %d%%", (int) std::floor(v / 2.55 + .5));
+		if (label == "STEPS")
+			return counted(v, "step") + " a cycle";
+		return "";
+	}
+	const Cell c = cell(cursor().row, cursor().col);
+	const int v = at(c.off);
+	if (isHeld(KEY_EDIT))
+		return c.kind == CMD ? ZH_LEFT ZH_RIGHT " next   " ZH_UP ZH_DOWN " all commands   OPTION delete"
+			: c.kind == NOTE ? ZH_LEFT ZH_RIGHT " note   " ZH_UP ZH_DOWN " octave   OPTION delete"
+							 : ZH_LEFT ZH_RIGHT " small step   " ZH_UP ZH_DOWN " large step   OPTION delete";
+	switch (c.kind) {
+		case CMD: return describe(v, at(c.off + 1));
+		case VALUE: return describe(at(c.off - 1), v);
+		case TSP: return "Transpose " + plus(s8((uint8_t) v), 0);
+		case TICKS: {
+			const int n = doc.song().grooveLength(groove);
+			int all = 0;
+			for (int r = 0; r < kSteps; r++) {
+				const int t = at(Song::groove(groove, r % n));
+				all += t == kNone ? 6 : t;
+			}
+			std::string beats = plus(all / 24., 2);
+			return format("A phrase lasts %d ticks, ", all) + (beats[0] == '+' ? beats.substr(1) : beats) + " beats";
+		}
+		default: break;
+	}
+	if (v == kNone)
+		return "";
+	switch (c.kind) {
+		case NOTE: return v == kOff ? "Note off" : noteName((uint8_t) v) + "  " + plus((v - kMiddleC) / 12., 3) + " V";
+		case VEL: return format("Velocity %.1f V", v / 12.7);
+		case INST: return format("Instrument %d", v) + instName(v % kInstruments);
+		case CHAIN: return format("Chain %02X", v);
+		case PHRASE: return format("Phrase %02X", v);
+		default: return "";
+	}
+}
+
+} // namespace zhamba

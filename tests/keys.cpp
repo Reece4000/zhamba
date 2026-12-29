@@ -1,0 +1,397 @@
+#include "../src/engine/Editor.hpp"
+#include "random.hpp"
+#include "test.hpp"
+#include <algorithm>
+
+using namespace zhamba;
+
+// An editor with keys to press: L D U R, S(hift) O(ption) E(dit) P(lay).
+struct Desk {
+	Document doc;
+	Editor ed;
+	std::vector<Edit> history;
+	std::vector<Message> sent;
+	double now = 1.;
+
+	explicit Desk(ScreenId screen = SCREEN_PHRASE) : ed(doc) {
+		doc.onEdit = [this](const Edit& e) { history.push_back(e); };
+		ed.send = [this](const Message& m) { sent.push_back(m); };
+		ed.go(screen);
+	}
+	static Key key(char c) { return (Key) (std::string("LDURSOEP").find(c)); }
+	Desk& down(char c) {
+		ed.keyDown(key(c), now);
+		return *this;
+	}
+	Desk& up(char c) {
+		ed.keyUp(key(c));
+		return *this;
+	}
+	Desk& tap(const std::string& keys) {
+		for (char c : keys) {
+			down(c).up(c);
+			now += .4;
+		}
+		return *this;
+	}
+	Desk& hold(char c, const std::string& keys) {
+		down(c).tap(keys).up(c);
+		now += .4;
+		return *this;
+	}
+	Desk& at(int row, int col) {
+		ed.cursor().row = row;
+		ed.cursor().col = col;
+		return *this;
+	}
+	void undo() {
+		if (history.empty())
+			return;
+		doc.apply(history.back(), false);
+		history.pop_back();
+		ed.songReplaced();
+	}
+	int get(int off) const { return doc.get(off); }
+	std::vector<int> step(int phrase, int row, int n = 3) const {
+		std::vector<int> v;
+		for (int i = 0; i < n; i++)
+			v.push_back(get(Song::step(phrase, row) + i));
+		return v;
+	}
+	int count(Message::Type t) const {
+		int n = 0;
+		for (const Message& m : sent)
+			n += m.type == t;
+		return n;
+	}
+};
+typedef std::vector<int> Ints;
+
+TEST(editor_notes) {
+	Desk d;
+	d.tap("E");
+	CHECK_EQ(d.step(0, 0), (Ints{48, 100, 0}));
+	d.hold('E', "RR");
+	CHECK_EQ(d.get(Song::step(0, 0)), 50);
+	d.hold('E', "U");
+	CHECK_EQ(d.get(Song::step(0, 0)), 62);
+	CHECK_EQ(d.history.size(), 3u); // a key held is one edit
+	d.undo();
+	CHECK_EQ(d.get(Song::step(0, 0)), 50);
+	d.undo();
+	CHECK_EQ(d.get(Song::step(0, 0)), 48);
+	d.tap("DE"); // the next takes the last one's note
+	CHECK_EQ(d.get(Song::step(0, 1)), 48);
+	d.hold('E', "O");
+	CHECK_EQ(d.step(0, 1), (Ints{kNone, kNone, kNone}));
+	d.hold('E', "O"); // on an empty step: a note off
+	CHECK_EQ(d.step(0, 1), (Ints{kOff, kNone, kNone}));
+	d.hold('O', "E"); // the other way round deletes it as well
+	CHECK_EQ(d.step(0, 1), (Ints{kNone, kNone, kNone}));
+}
+
+TEST(editor_notes_keep_to_the_scale) {
+	Desk d;
+	d.doc.set(Song::proj(PROJ_SCALE), 1); // C major
+	d.tap("E").hold('E', "RRR");
+	CHECK_EQ(d.get(Song::step(0, 0)), 53);
+	d.hold('E', "LLLL");
+	CHECK_EQ(d.get(Song::step(0, 0)), 47);
+}
+
+TEST(editor_a_note_sounds_while_edit_is_down) {
+	Desk d;
+	d.down('E');
+	CHECK_EQ(d.count(Message::PREVIEW), 1);
+	CHECK_EQ(d.count(Message::PREVIEW_OFF), 0);
+	d.up('E');
+	CHECK_EQ(d.count(Message::PREVIEW_OFF), 1);
+	d.ed.setPlaying(true, PLAY_PHRASE); // but not into a phrase that plays
+	d.tap("E");
+	CHECK_EQ(d.count(Message::PREVIEW), 1);
+	d.ed.setPlaying(false, PLAY_PHRASE);
+	d.doc.set(Song::proj(PROJ_PREVIEW), 0);
+	d.tap("E");
+	CHECK_EQ(d.count(Message::PREVIEW), 1);
+}
+
+TEST(editor_copy_and_paste) {
+	Desk d;
+	d.tap("E").hold('S', "O");
+	CHECK(d.ed.hasSelection());
+	d.tap("DRR");
+	const Editor::Box b = d.ed.selection();
+	CHECK_EQ((Ints{b.r0, b.c0, b.r1, b.c1}), (Ints{0, 0, 1, 2}));
+	d.tap("O");
+	CHECK(!d.ed.hasSelection());
+	d.tap("DDD").hold('S', "E"); // the cursor is on another column: it finds the one that fits
+	CHECK_EQ(d.step(0, 4), (Ints{48, 100, 0}));
+	CHECK_EQ(d.step(0, 5), (Ints{kNone, kNone, kNone}));
+	d.at(0, 0).hold('S', "O").tap("DRR").hold('E', "O"); // cut
+	CHECK_EQ(d.step(0, 0), (Ints{kNone, kNone, kNone}));
+	d.at(8, 0).hold('S', "E");
+	CHECK_EQ(d.step(0, 8), (Ints{48, 100, 0}));
+	// wider with every Option: the cell, the row, everything
+	d.at(3, 1).down('S').tap("OO");
+	CHECK_EQ(d.ed.selection().c1, 8);
+	CHECK_EQ(d.ed.selection().r1, 3);
+	d.tap("O").up('S');
+	CHECK_EQ(d.ed.selection().r0, 0);
+	CHECK_EQ(d.ed.selection().r1, 15);
+}
+
+TEST(editor_moves_a_selection) {
+	Desk d;
+	d.tap("E").hold('S', "O").tap("RR").hold('E', "DD");
+	CHECK_EQ(d.step(0, 0), (Ints{kNone, kNone, kNone}));
+	CHECK_EQ(d.step(0, 2), (Ints{48, 100, 0}));
+	CHECK_EQ(d.ed.cursor().row, 2);
+	d.hold('E', "R");
+	CHECK_EQ(d.step(0, 2), (Ints{49, 101, 1}));
+	d.hold('E', "UUUUU"); // stops at the top
+	CHECK_EQ(d.step(0, 0), (Ints{49, 101, 1}));
+}
+
+TEST(editor_interpolates) {
+	Desk d;
+	d.doc.set(Song::step(0, 0) + 1, 0);
+	d.doc.set(Song::step(0, 4) + 1, 100);
+	d.at(0, 1).hold('S', "O").tap("DDDD").hold('S', "E");
+	Ints v;
+	for (int r = 0; r < 5; r++)
+		v.push_back(d.get(Song::step(0, r) + 1));
+	CHECK_EQ(v, (Ints{0, 25, 50, 75, 100}));
+}
+
+TEST(editor_commands) {
+	Desk d;
+	d.at(0, 3).down('E').tap("U");
+	CHECK(d.ed.picking);
+	d.tap("R").up('E'); // from ARP to the column beside it
+	CHECK(!d.ed.picking);
+	CHECK_EQ(d.get(Song::step(0, 0) + 3), (int) CMD_CHA);
+	d.now += 1;
+	d.tap("R").hold('E', "UUR");
+	CHECK_EQ(d.get(Song::step(0, 0) + 4), 0x21);
+	d.at(0, 3).hold('E', "O");
+	CHECK_EQ(d.get(Song::step(0, 0) + 3), 0);
+	CHECK_EQ(d.get(Song::step(0, 0) + 4), 0);
+	// every command is in the list once
+	Ints seen(kCommands, 0);
+	for (int x = 0; x < Editor::pickColumns(); x++)
+		for (const char* const* n = Editor::pickColumn(x) + 1; *n; n++)
+			seen[commandByName(*n)]++;
+	CHECK_EQ(seen[0], 0);
+	seen[0] = 1;
+	CHECK_EQ(seen, Ints(kCommands, 1));
+}
+
+TEST(editor_commands_that_read_an_input_keep_to_A_to_D) {
+	Desk d;
+	d.doc.set(Song::step(0, 0) + 3, CMD_NTE);
+	d.doc.set(Song::step(0, 0) + 4, 0xa0);
+	d.at(0, 4).hold('E', "UUUUU");
+	CHECK_EQ(d.get(Song::step(0, 0) + 4), 0xd0);
+	d.hold('E', "DDDDDR");
+	CHECK_EQ(d.get(Song::step(0, 0) + 4), 0xa1);
+	CHECK_EQ(d.ed.info(), std::string("Note from input A, over 1 octave"));
+}
+
+TEST(editor_walks_the_screens) {
+	Desk d(SCREEN_SONG);
+	d.tap("E").hold('S', "R");
+	CHECK_EQ((int) d.ed.screen, (int) SCREEN_CHAIN);
+	d.tap("E").tap("D").down('E').up('E');
+	d.now += .1;
+	d.down('E').up('E'); // twice: one that isn't used
+	d.now += 1;
+	CHECK_EQ(d.get(Song::chain(0, 0)), 0);
+	CHECK_EQ(d.get(Song::chain(0, 1)), 1);
+	d.hold('S', "R");
+	CHECK_EQ((int) d.ed.screen, (int) SCREEN_PHRASE);
+	CHECK_EQ(d.ed.phrase, 1);
+	d.hold('S', "U");
+	CHECK_EQ((int) d.ed.screen, (int) SCREEN_GROOVE);
+	d.hold('E', "U"); // swing
+	CHECK_EQ(d.get(Song::groove(0, 0)), 7);
+	CHECK_EQ(d.get(Song::groove(0, 1)), 5);
+	d.hold('S', "DR");
+	CHECK_EQ((int) d.ed.screen, (int) SCREEN_INST);
+	d.hold('S', "U");
+	CHECK_EQ((int) d.ed.screen, (int) SCREEN_MODS);
+	d.hold('E', "R");
+	CHECK_EQ(d.get(Song::mod(0, 0, 0)), (int) MOD_AHD);
+	CHECK_EQ(d.get(Song::mod(0, 0, 5)), 12); // a decay to begin with
+	d.tap("D").hold('E', "RR");
+	CHECK_EQ(d.get(Song::mod(0, 0, 3)), 2);
+	d.hold('S', "DR");
+	CHECK_EQ((int) d.ed.screen, (int) SCREEN_TABLE);
+	d.hold('S', "R"); // nothing further that way
+	CHECK_EQ((int) d.ed.screen, (int) SCREEN_TABLE);
+}
+
+TEST(editor_a_groove_always_has_time_in_it) {
+	Desk d(SCREEN_GROOVE);
+	d.tap("D").hold('E', "O").tap("U").hold('E', "LLLLLLLL"); // one row, down to nothing
+	CHECK_EQ(d.get(Song::groove(0, 0)), 1);
+	CHECK_EQ(d.get(Song::groove(0, 1)), (int) kNone);
+	d.hold('E', "O");
+	CHECK_EQ(d.get(Song::groove(0, 0)), 6);
+	d.hold('S', "O").hold('E', "D"); // moved away
+	CHECK_EQ(d.get(Song::groove(0, 0)), 6);
+	CHECK_EQ(d.get(Song::groove(0, 1)), 6);
+}
+
+TEST(editor_clones) {
+	Desk d;
+	d.tap("E").hold('S', "L").tap("E");
+	d.down('S').tap("OE").up('S');
+	CHECK(!d.ed.hasSelection());
+	const int n = d.get(Song::chain(0, 0));
+	CHECK(n != 0);
+	CHECK_EQ(d.step(n, 0), d.step(0, 0));
+}
+
+TEST(editor_project) {
+	Desk d(SCREEN_PROJECT);
+	d.hold('E', "UR");
+	CHECK_EQ((int) d.doc.song().tempo(), 131);
+	d.hold('E', "O");
+	CHECK_EQ((int) d.doc.song().tempo(), 120);
+	d.doc.replace(randomSong(1));
+	d.doc.finish();
+	const Song was = d.doc.song();
+	for (int i = 0; i < 20; i++)
+		d.tap("D");
+	d.tap("E"); // once asks, and going elsewhere forgets it
+	CHECK(d.doc.song() == was);
+	d.tap("UDE");
+	CHECK(d.doc.song() == was);
+	d.tap("E");
+	Song blank;
+	blank.b[Song::proj(PROJ_THEME)] = was.b[Song::proj(PROJ_THEME)];
+	CHECK(d.doc.song() == blank);
+	d.undo();
+	CHECK(d.doc.song() == was);
+}
+
+TEST(editor_mute_and_solo) {
+	Desk d;
+	d.down('O').down('S');
+	CHECK_EQ(d.ed.muted, 1);
+	d.up('S'); // Option last: only while it was held
+	CHECK_EQ(d.ed.muted, 0);
+	d.up('O').down('O').down('S').up('O').up('S'); // Option first: it stays
+	CHECK_EQ(d.ed.muted, 1);
+	d.down('O').down('S').down('P').up('P').up('S').up('O');
+	CHECK_EQ(d.ed.muted, 0);
+	d.down('O').down('P').up('O').up('P');
+	CHECK_EQ(d.ed.muted, 0xfe);
+	d.down('O').down('P').up('O').up('P');
+	CHECK_EQ(d.ed.muted, 0);
+	CHECK_EQ((int) d.sent.back().type, (int) Message::MUTE);
+	CHECK_EQ((int) d.sent.back().a, 0);
+}
+
+TEST(editor_plays) {
+	Desk d;
+	d.tap("P");
+	CHECK_EQ((int) d.sent.back().type, (int) Message::PLAY);
+	CHECK_EQ((int) d.sent.back().a, (int) PLAY_PHRASE);
+	d.ed.setPlaying(true, PLAY_PHRASE);
+	d.hold('S', "P"); // the song, over a phrase that plays
+	CHECK_EQ((int) d.sent.back().type, (int) Message::PLAY);
+	CHECK_EQ((int) d.sent.back().a, (int) PLAY_SONG);
+	d.ed.setPlaying(true, PLAY_SONG);
+	d.tap("P");
+	CHECK_EQ((int) d.sent.back().type, (int) Message::STOP);
+}
+
+TEST(editor_a_recording_is_one_edit) {
+	Desk d;
+	const Song before = d.doc.song();
+	d.hold('E', "P");
+	CHECK_EQ(d.ed.armed, 0);
+	CHECK(d.doc.song() == before); // Edit went down on an empty step, and leaves nothing there
+	d.ed.write({0, 3, 60, 90, 0});
+	d.tap("D"); // moving about meanwhile doesn't end it
+	d.ed.write({0, 6, 62, 90, 0});
+	CHECK_EQ(d.history.size(), 0u);
+	d.hold('E', "P");
+	CHECK_EQ(d.ed.armed, -1);
+	CHECK_EQ(d.history.size(), 1u);
+	CHECK_EQ(d.get(Song::step(0, 6)), 62);
+	d.undo();
+	CHECK(d.doc.song() == before);
+}
+
+TEST(editor_key_repeat) {
+	Desk d;
+	d.down('D');
+	for (int i = 0; i < 3; i++)
+		d.ed.keyRepeat(KEY_DOWN);
+	d.up('D');
+	d.ed.keyRepeat(KEY_DOWN); // not held any more
+	CHECK_EQ(d.ed.cursor().row, 4);
+	d.down('S').down('L');
+	d.ed.keyRepeat(KEY_LEFT); // one screen at a time
+	CHECK_EQ((int) d.ed.screen, (int) SCREEN_CHAIN);
+}
+
+TEST(editor_any_keys_at_all) {
+	for (uint32_t seed = 0; seed < 8; seed++) {
+		Desk d((ScreenId) seed);
+		Random r(seed + 40);
+		d.doc.load(randomSong(seed));
+		const Song start = d.doc.song();
+		bool valid = true, inside = true;
+		size_t words = 0;
+		for (int i = 0; i < 40000; i++) {
+			const Key k = (Key) r(kKeys);
+			if (d.ed.isHeld(k))
+				r(4) ? d.ed.keyUp(k) : d.ed.keyRepeat(k);
+			else {
+				int down = 0;
+				for (int q = 0; q < kKeys; q++)
+					down += d.ed.isHeld((Key) q);
+				if (down < 3)
+					d.ed.keyDown(k, d.now);
+			}
+			d.now += r(300) * .001;
+			if (!r(500))
+				d.ed.releaseAll();
+			if (!r(900) && !d.doc.isOpen())
+				d.undo();
+			const Editor::Cursor& c = d.ed.cursor();
+			if (d.ed.isGrid())
+				inside = inside && c.row >= 0 && c.row < d.ed.rows() && c.col >= 0 && c.col < d.ed.columns();
+			else
+				inside = inside && c.row >= 0 && c.row < (int) d.ed.fields().size() && !d.ed.fields()[c.row].empty();
+			if (d.ed.screen == SCREEN_SONG)
+				inside = inside && c.row >= d.ed.songTop && c.row < d.ed.songTop + 16;
+			words = std::max(words, d.ed.info().size());
+			if (i % 40 == 0) {
+				Song clean = d.doc.song();
+				clean.sanitize();
+				if (!(clean == d.doc.song()) && valid) {
+					valid = false;
+					int o = 0;
+					while (clean.b[o] == d.doc.get(o))
+						o++;
+					std::printf("  seed %d, key %d: byte %d is %d, should be %d\n", (int) seed, i, o, d.doc.get(o), clean.b[o]);
+				}
+			}
+		}
+		d.ed.releaseAll();
+		if (d.ed.armed >= 0)
+			d.hold('E', "P");
+		d.doc.finish();
+		CHECK(valid);
+		CHECK(inside);
+		CHECK(words <= 64); // the line at the foot has room for this many
+		CHECK(d.history.size() > 20);
+		while (!d.history.empty())
+			d.undo();
+		CHECK(d.doc.song() == start);
+	}
+}
