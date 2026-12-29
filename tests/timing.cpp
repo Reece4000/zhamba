@@ -6,21 +6,20 @@ TEST(timing_steps_are_exact) {
 	CHECK_EQ(r.at(), (Times{0, 6000, 24000, 90000, 96000}));
 }
 
-TEST(timing_does_not_drift) {
-	// at tempos that don't divide the sample rate, every step is the first sample at or after its time, however long it plays
-	const float rates[] = {44100.f, 48000.f, 96000.f, 192000.f};
-	const int tempos[] = {133, 97, 299, 21};
-	const int seconds[] = {60, 30, 10, 6};
-	for (int k = 0; k < 4; k++) {
-		Rig r({"TEMPO " + std::to_string(tempos[k])}, rates[k]);
-		r.phrase().run((long) rates[k] * seconds[k]);
-		const double step = rates[k] * 60. / tempos[k] / 4.;
-		bool exact = r.stepTimes.size() > 7;
-		for (size_t i = 0; i < r.stepTimes.size(); i++)
-			exact = exact && std::fabs(r.stepTimes[i] - std::ceil(i * step - 1e-6)) < 1.;
-		CHECK(exact);
-	}
+// At tempos that don't divide the sample rate, every step is the first sample at or after its time, however long it plays.
+static void playsExactly(float rate, int tempo, int seconds) {
+	Rig r({"TEMPO " + std::to_string(tempo)}, rate);
+	r.phrase().run((long) rate * seconds);
+	const double step = rate * 60. / tempo / 4.;
+	bool exact = r.stepTimes.size() > 7;
+	for (size_t i = 0; i < r.stepTimes.size(); i++)
+		exact = exact && std::fabs(r.stepTimes[i] - std::ceil(i * step - 1e-6)) < 1.;
+	CHECK(exact);
 }
+TEST(timing_does_not_drift_44100) { playsExactly(44100.f, 133, 60); }
+TEST(timing_does_not_drift_48000) { playsExactly(48000.f, 97, 30); }
+TEST(timing_does_not_drift_96000) { playsExactly(96000.f, 299, 10); }
+TEST(timing_does_not_drift_192000) { playsExactly(192000.f, 21, 6); }
 
 TEST(timing_groove) {
 	Rig swing({"GROOVE 0 08 04"});

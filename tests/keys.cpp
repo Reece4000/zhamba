@@ -338,8 +338,8 @@ TEST(editor_key_repeat) {
 	CHECK_EQ((int) d.ed.screen, (int) SCREEN_CHAIN);
 }
 
-TEST(editor_any_keys_at_all) {
-	for (uint32_t seed = 0; seed < 8; seed++) {
+static void pressAnything(uint32_t from) {
+	for (uint32_t seed = from; seed < from + 2; seed++) {
 		Desk d((ScreenId) seed);
 		Random r(seed + 40);
 		d.doc.load(randomSong(seed));
@@ -395,3 +395,7 @@ TEST(editor_any_keys_at_all) {
 		CHECK(d.doc.song() == start);
 	}
 }
+TEST(editor_any_keys_at_all_1) { pressAnything(0); }
+TEST(editor_any_keys_at_all_2) { pressAnything(2); }
+TEST(editor_any_keys_at_all_3) { pressAnything(4); }
+TEST(editor_any_keys_at_all_4) { pressAnything(6); }
