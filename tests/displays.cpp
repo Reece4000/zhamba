@@ -173,6 +173,57 @@ TEST(screen_click_puts_the_cursor_there_as_a_solid_block) {
 	}
 }
 
+// Whatever plays where the cursor stands, what is written there can be read: the same letters as without the cursor and at rest.
+TEST(screen_cursor_leaves_the_text_readable_while_it_plays) {
+	const ScreenId grids[] = {SCREEN_SONG, SCREEN_CHAIN, SCREEN_PHRASE, SCREEN_TABLE};
+	for (int theme = 0; theme < kThemes; theme++) {
+		Song song = randomSong(11 + theme);
+		song.b[Song::proj(PROJ_THEME)] = theme;
+		for (ScreenId s : grids) {
+			Look look(song);
+			look.ed.muted = 0xaa; // every other track
+			look.show(s);
+			const Palette& p = look.screen.colours();
+			const std::map<std::pair<int, int>, Screen::Hit> cells = look.places(Screen::Hit::CELL);
+			auto letters = [&look](const Screen::Hit& h, Colour ground, Colour other) {
+				std::vector<bool> l;
+				for (int y = h.y; y < h.y + h.h; y++)
+					for (int x = h.x; x < h.x + h.w - 1; x++)
+						l.push_back(look.at(x, y) != ground && look.at(x, y) != other);
+				return l;
+			};
+			int lost = 0;
+			for (const auto& c : cells) {
+				const Screen::Hit h = c.second;
+				look.view.playing = false;
+				look.ed.clickCell((h.a + 5) % 16, h.b);
+				look.draw();
+				const std::vector<bool> plain = letters(h, look.at(h.x, h.y), p.bg);
+				look.ed.clickCell(h.a, h.b);
+				look.view.playing = true;
+				look.view.mode = s == SCREEN_SONG ? PLAY_SONG : s == SCREEN_CHAIN ? PLAY_CHAIN : PLAY_PHRASE;
+				for (int k = 0; k < kTracks; k++) {
+					View::TrackView& a = look.view.tracks[k];
+					a.on = true;
+					a.song = h.a;
+					a.chain = look.ed.chain;
+					a.chainRow = s == SCREEN_CHAIN ? h.a : 1;
+					a.phrase = look.ed.phrase;
+					a.row = s == SCREEN_PHRASE ? h.a : 7;
+					a.inst = look.ed.inst;
+				}
+				look.view.voices[look.ed.inst].table = look.ed.table;
+				look.view.voices[look.ed.inst].tableRow = h.a;
+				look.draw();
+				lost += letters(h, p.ink, p.ink) != plain;
+			}
+			if (lost)
+				std::printf("  theme %s, %s: %d of %d cells\n", kThemeNames[theme], kNames[s], lost, (int) cells.size());
+			CHECK_EQ(lost, 0);
+		}
+	}
+}
+
 // Up and down go to the field that is nearest on the screen. The editor has its own list of where they are.
 TEST(screen_up_and_down_go_to_the_nearest_field) {
 	static const ScreenId screens[] = {SCREEN_INST, SCREEN_MODS, SCREEN_PROJECT};

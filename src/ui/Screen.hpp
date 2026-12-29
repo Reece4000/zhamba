@@ -62,6 +62,7 @@ private:
 	double t = 0., lastT = 0.;
 
 	// the cursor glides to where it goes
+	Colour rest = 0, far = 0, farMuted = 0; // the grounds of a cell that plays in the song: how far its chain has got, and the rest
 	bool hasTarget = false, gliding = false;
 	int glideScreen = 0;
 	double cx = 0., cy = 0., cw = 0., ch = 0.;

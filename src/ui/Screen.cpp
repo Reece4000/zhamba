@@ -213,7 +213,7 @@ void Screen::invert(int x, int y, int w, int h, Colour c, const Bounds* except) 
 			if (except && j >= except->y && j < except->y + except->h && i >= except->x && i < except->x + except->w)
 				continue;
 			const Colour q = row[i];
-			row[i] = q == ground || q == p.bg ? c : q == p.dim || q == p.faint ? soft : p.bg;
+			row[i] = q == ground || q == p.bg || q == rest || q == far || q == farMuted ? c : q == p.dim || q == p.faint ? soft : p.bg;
 		}
 	}
 }
@@ -281,6 +281,9 @@ void Screen::draw(const Editor& editor, const View& view, double now) {
 		setView(k);
 		input(k);
 	}
+	rest = mix(p.bg, p.mark, .28);
+	farMuted = mix(p.bg, p.mark, .35);
+	far = mix(p.bg, p.mark, .55);
 	setView(DISPLAY_TEMPO);
 	tempo();
 	setView(DISPLAY_PATTERN);
@@ -483,8 +486,8 @@ void Screen::song() {
 				if (isSelected(r, k))
 					rect(x, y + 9, std::max(1, nearest(16 * done)), 1, p.ink);
 				else {
-					rect(x - 3, y - UP, 21, STEP, mix(p.bg, p.mark, .28));
-					rect(x - 3, y - UP, nearest(21 * done), STEP, mix(p.bg, p.mark, isMuted(k) ? .35 : .55));
+					rect(x - 3, y - UP, 21, STEP, rest);
+					rect(x - 3, y - UP, nearest(21 * done), STEP, isMuted(k) ? farMuted : far);
 				}
 			}
 			cellBox(r, k, x, 16, i);
