@@ -1,4 +1,4 @@
-// The sequencer: eight tracks play a song on eight instruments, one sample at a time.
+// The sequencer: eight tracks play a song on twelve instruments, one sample at a time.
 // It runs in the audio thread. It never allocates, locks or waits, and it only reads the song.
 #pragma once
 #include "Song.hpp"
@@ -32,6 +32,7 @@ struct Recorded {
 struct LaneRow {
 	float level[kInstruments], pitch[kInstruments];
 	uint8_t trig[kInstruments];
+	bool gate[kInstruments];
 };
 // Where the engine's news goes.
 struct Listener {

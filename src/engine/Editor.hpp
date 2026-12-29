@@ -64,6 +64,8 @@ public:
 	}
 	void write(const Recorded& r) { doc.write(r); }
 	void songReplaced();                   // after undo, redo, or opening a patch
+	void putCursor(ScreenId s, int row, int col); // where it was when the patch was saved
+	void reset();                          // back to the first cell of the first screen
 	void go(ScreenId to);
 	void clickCell(int row, int col);
 	void clickInstrument(int i);

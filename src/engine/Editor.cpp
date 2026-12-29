@@ -515,6 +515,34 @@ void Editor::songReplaced() {
 		last[c.kind] = at(c.off);
 }
 
+void Editor::putCursor(ScreenId s, int row, int col) {
+	const ScreenId now = screen;
+	screen = s;
+	if (isGrid()) {
+		cursor().row = clamp(row, 0, rows() - 1);
+		cursor().col = clamp(col, 0, columns() - 1);
+	}
+	else {
+		const Fields f = fields();
+		cursor().row = clamp(row, 0, (int) f.size() - 1);
+		if (f[cursor().row].empty())
+			cursor().row--;
+		cursor().col = clamp(col, 0, (int) f[cursor().row].size() - 1);
+	}
+	screen = now;
+	if (s == SCREEN_SONG)
+		scroll();
+}
+
+void Editor::reset() {
+	screen = SCREEN_SONG;
+	for (Cursor& c : cursors)
+		c = Cursor();
+	songTop = track = chain = phrase = inst = table = groove = muted = 0;
+	solo = armed = -1;
+	muteHeld = false;
+}
+
 // ---- Edit.
 
 void Editor::unfresh() {

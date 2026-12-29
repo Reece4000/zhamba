@@ -1043,6 +1043,7 @@ void Engine::process(const Inputs& inputs) {
 			row.level[i] = voices[i].level;
 			row.pitch[i] = voices[i].out[CH_PITCH];
 			row.trig[i] = voices[i].trig;
+			row.gate[i] = voices[i].gate;
 			any = any || voices[i].level > .01f;
 		}
 		if (any && listener)

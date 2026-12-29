@@ -1,0 +1,27 @@
+{
+  "slug": "Zhamba",
+  "name": "Zhamba",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "brand": "Zhamba",
+  "author": "Reece4000",
+  "pluginUrl": "https://github.com/Reece4000/zhamba",
+  "manualUrl": "https://github.com/Reece4000/zhamba#readme",
+  "sourceUrl": "https://github.com/Reece4000/zhamba",
+  "modules": [
+    {
+      "slug": "Zhamba",
+      "name": "Zhamba",
+      "description": "Tracker with eight tracks and twelve instruments, and commands that read four inputs",
+      "tags": ["Sequencer", "Polyphonic"],
+      "keywords": "tracker chiptune pattern phrase chain table groove"
+    },
+    {
+      "slug": "ZhambaSplit",
+      "name": "Zhamba Split",
+      "description": "Splits a Zhamba instrument's cable into V/OCT, GATE, VEL, MOD and CC1 to CC4",
+      "tags": ["Utility", "Polyphonic"],
+      "keywords": "tracker splitter breakout"
+    }
+  ]
+}
