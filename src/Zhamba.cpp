@@ -145,6 +145,8 @@ struct ZhambaModule : engine::Module {
 		while (player.nextLane(l))
 			screen.lane(l);
 		view = player.view();
+		if (!view.playing && !inputs[IN_CLOCK].isConnected())
+			view.tempo = doc.song().tempo(); // also before the engine has run
 		editor.setPlaying(view.playing, view.mode);
 		for (int n = 0; traceAt <= now && n < 12; n++, traceAt += 1. / 75.)
 			screen.trace(view);
