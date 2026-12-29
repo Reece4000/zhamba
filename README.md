@@ -1,6 +1,6 @@
 # Zhamba
 
-A free tracker for VCV Rack 2, inspired by LSDJ and the Dirtywave M8: eight tracks, eight instruments, eight keys. It makes no sound of its own. Each instrument is one polyphonic cable with pitch, gate, velocity, mod and four CCs, and four inputs can be read by the commands in a pattern.
+A free tracker for VCV Rack 2, inspired by LSDJ and the Dirtywave M8: eight tracks, twelve instruments, eight keys. It makes no sound of its own. Each instrument is one polyphonic cable with pitch, gate, velocity, mod and four CCs, and four inputs can be read by the commands in a pattern.
 
 **In development.** The sequencer, the editor and their tests are here. The panels and the plugin itself follow, so there is nothing to install yet.
 
@@ -15,11 +15,11 @@ Zhamba is not made or endorsed by the makers of the M8, LSDJ or VCV Rack.
 
 - A **song** has eight tracks, 0 to 7. Each row of a track names a chain.
 - A **chain** is up to 16 phrases, each with a transpose.
-- A **phrase** is 16 steps. A step has a note, a velocity, an instrument (0 to 7) and three commands.
+- A **phrase** is 16 steps. A step has a note, a velocity, an instrument (0 to B) and three commands.
 - A **table** is 16 rows of transpose, velocity and commands that run while a note sounds. Every instrument can start one with each note.
 - A **groove** says how many ticks each step lasts. There are 24 ticks to a quarter note, so a plain step has 6.
 
-The instrument decides which output plays: instrument 0 plays output 0, and so on up to 7. The outputs belong to the instruments, not to the tracks: any track can play any instrument, and as many of them as you like, one after the other. A track has none of its own, so a note sounds only once a step has named one. If two tracks play the same one, the last note wins.
+The instrument decides which output plays: instrument 0 plays output 0, and so on up to B. The outputs belong to the instruments, not to the tracks: any track can play any instrument, and as many of them as you like, one after the other. A track has none of its own, so a note sounds only once a step has named one. If two tracks play the same one, the last note wins.
 
 Values are hexadecimal, as in most trackers.
 
@@ -114,7 +114,7 @@ They work with the mouse, from the computer keyboard while the module has the fo
 | `RET xy` | Retrigger every `y` ticks. `x` 1 to 7: quieter each time. `x` 9 to F: louder |
 | `REP xx` | Repeat the column's last command on every step, adding `xx` each time. `00` ends it |
 | `RND xy` | Add up to `x` and up to `y` to the two digits of the command to the left. In the first column: up to `x` octaves and `y` semitones to the note |
-| `INS xx` | Play this step on instrument `xx` |
+| `INS xx` | Play this step on instrument `xx`, 00 to 0B |
 
 **Outputs**
 

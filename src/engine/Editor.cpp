@@ -8,7 +8,7 @@
 
 namespace zhamba {
 
-const char* const kThemeNames[kThemes] = {"NAVY", "WINE", "LAGOON", "AMBER", "PAPER", "MONO"};
+const char* const kThemeNames[kThemes] = {"WINE", "NAVY", "LAGOON", "AMBER", "PAPER", "MONO"};
 
 static const char* const kClocks[] = {"4 PPQN", "8 PPQN", "12 PPQN", "24 PPQN"};
 static const char* const kRuns[] = {"TRIGGER", "GATE"};
