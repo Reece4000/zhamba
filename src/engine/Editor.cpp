@@ -1174,9 +1174,9 @@ static std::string inGeneral(const std::string& name) {
 		{"TSP", "Transpose the track"}, {"CHA", "Chance that what is to the left plays"}, {"DEL", "Delay the step by xx ticks"}, {"KIL", "Kill the note after xx ticks"},
 		{"RET", "Retrigger every y ticks, velocity by x"}, {"REP", "Repeat the last command, adding xx"}, {"RND", "Randomise the value on the left"},
 		{"INS", "Instrument for this note"}, {"VEL", "Velocity"}, {"MOD", "Mod"}, {"HOP", "Hop to row y of the next phrase"}, {"GRV", "Groove for this track"},
-		{"TBL", "Run a table"}, {"TMP", "Tempo"}, {"NTE", "Note from input x"}, {"INP", "Input x sets how much of the command on the left"},
-		{"IFH", "Play only if input x is high"}, {"JMP", "Jump to the row input x points at"}, {"HLD", "Repeat this step while input x is high"},
-		{"REV", "Play backwards while input x is high"}};
+		{"TBL", "Run a table"}, {"TMP", "Tempo"}, {"NTE", "Note from an input"}, {"INP", "An input sets how much of the command on the left"},
+		{"IFH", "Play only if an input is high"}, {"JMP", "Jump to the row an input points at"}, {"HLD", "Repeat this step while an input is high"},
+		{"REV", "Play backwards while an input is high"}};
 	for (const auto& l : lines)
 		if (name == l[0])
 			return l[1];
@@ -1258,7 +1258,7 @@ std::string Editor::info() const {
 	if (v == kNone)
 		return "";
 	switch (c.kind) {
-		case NOTE: return v == kOff ? "Note off" : noteName((uint8_t) v) + "  " + plus((v - kMiddleC) / 12., 3) + " V";
+		case NOTE: return v == kOff ? "Note off" : "V/OCT " + plus((v - kMiddleC) / 12., 3) + " V";
 		case VEL: return format("Velocity %.1f V", v / 12.7);
 		case INST: return format("Instrument %d", v) + instName(v % kInstruments);
 		default: return "";
