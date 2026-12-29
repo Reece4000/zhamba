@@ -2,7 +2,9 @@
 
 A free tracker for VCV Rack 2, inspired by LSDJ and the Dirtywave M8: eight tracks, twelve instruments, eight keys. It makes no sound of its own. Each instrument is one polyphonic cable with pitch, gate, velocity, mod and four CCs, and four inputs can be read by the commands in a pattern.
 
-**In development.** The sequencer, the editor and their tests are here. The panels and the plugin itself follow, so there is nothing to install yet.
+![The tracker and the splitter beside each other, playing a song](docs/zhamba.jpg)
+
+**In development.** Both modules work, but there is no release yet: to use them now, [build the plugin](#building) yourself.
 
 Zhamba is not made or endorsed by the makers of the M8, LSDJ or VCV Rack.
 
@@ -10,6 +12,14 @@ Zhamba is not made or endorsed by the makers of the M8, LSDJ or VCV Rack.
 
 - **Zhamba** is the tracker: a screen, eight keys, the inputs, and an output for each instrument.
 - **Zhamba Split** takes one instrument's cable and gives each of its signals a jack of its own.
+
+## Installing
+
+Until there is a release, follow [Building](#building): `make install` puts the plugin where Rack looks for it. After Rack has started again, both modules are in its browser under Zhamba. To remove the plugin, delete the folder `Zhamba` from the plugins folder in Rack's user folder (**Help > Open user folder** in Rack).
+
+A new Zhamba has an empty song. The song is saved with the patch, a duplicated module takes its song along, and every edit is one step in Rack's own undo.
+
+To hear something quickly: click the screen and press X, which puts chain 00 into the song. Shift + right goes to CHAIN, and X puts in phrase 00. Shift + right goes to PHRASE, and X puts in a note. Space plays. Patch output 0 into Zhamba Split, and from there V/OCT into an oscillator and GATE into an envelope.
 
 ## A song
 
@@ -33,7 +43,13 @@ Values are hexadecimal, as in most trackers.
 | EDIT | X |
 | PLAY | Space |
 
-They work with the mouse, from the computer keyboard while the module has the focus, and from gates at the eight key inputs. In the tables below, hold the first key and press the next.
+They work in three ways, and all three can be mixed:
+
+- **From the computer keyboard**, while the module has the focus: click it once. A click anywhere else gives the keyboard back to Rack.
+- **With the mouse.** To hold two keys, press the first and slide on to the second. A click with the right button keeps a key held until you click it so again.
+- **From gates** at the eight key inputs, each over its key.
+
+A click on the screen puts the cursor there. A click on a name at the top opens that screen, and one on an instrument's row opens the instrument. In the tables below, hold the first key and press the next.
 
 **Moving about**
 
@@ -167,7 +183,16 @@ The same works with a pad controller, using your usual MIDI driver.
 
 ## Building
 
-The sequencer and the editor are plain C++11 without Rack's headers. Their tests need a compiler and nothing else:
+You need the [Rack 2 SDK](https://vcvrack.com/downloads) for your computer and the tools that VCV's [plugin development tutorial](https://vcvrack.com/manual/PluginDevelopmentTutorial) lists for it. Unpack the SDK beside this folder, or say where it is:
+
+```
+make RACK_DIR=/path/to/Rack-SDK
+make install RACK_DIR=/path/to/Rack-SDK
+```
+
+`make install` copies the plugin into Rack's user folder. Close Rack first. So far the plugin has been built and run only on a Mac with Apple silicon.
+
+**Tests.** The sequencer, the editor and what the displays show are plain C++11 without Rack's headers. Their tests need a compiler and nothing else:
 
 ```
 make -C tests
@@ -175,6 +200,15 @@ make -C tests SAN=address,undefined
 make -C tests SAN=thread
 ```
 
+**The panels** are rendered in Blender from the model in `art/scene.py`. Every place on them, for the picture, the jacks, the keys and what is drawn on the displays, comes from `art/layout.js`. One script makes everything from it: the lettering, both renders, the pictures in `res/` and the headers in `src/ui/`. It takes about two minutes and needs Node, Chrome, Blender 5 and Python with Pillow:
+
+```
+python3 art/panel.py            everything
+python3 art/panel.py --draft    a quick look, into build/art only
+```
+
+Its results are part of the repository, so that building the plugin needs none of this.
+
 ## Licence
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](LICENSE). The typeface for the lettering has a licence of its own: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

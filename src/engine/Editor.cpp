@@ -24,7 +24,6 @@ static const char* const kOnOff[] = {"OFF", "ON"};
 static const char* const kOctaves[] = {"V/OCT", "1 OCT", "2 OCT", "3 OCT", "4 OCT", "5 OCT"};
 static const char* const kScaleNames[] = {"CHROMATIC", "MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "LOCRIAN", "HARM MINOR", "MELO MINOR",
 	"PENTA MAJOR", "PENTA MINOR", "BLUES", "WHOLE TONE"};
-static const char kNameCharacters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+#./&";
 
 // The commands as they lie in the list of all of them: a column for each kind.
 static const char* const kPick[5][9] = {
@@ -147,7 +146,7 @@ Editor::Fields Editor::fields() const {
 	}
 	else if (screen == SCREEN_MODS) {
 		for (int k = 0; k < kMods; k++) {
-			const int o = Song::mod(inst, k, 0), x = 118, wide = 56, narrow = 43;
+			const int o = Song::mod(inst, k, 0), x = 119, wide = 92, narrow = 46;
 			row({list(o, "TYPE", x, kTypes), list(o + 1, "TO", x + wide, kDests), number(o + 2, "AMOUNT", x + 2 * wide, -127, 127, 127, Field::AMOUNT)});
 			switch (at(o)) {
 				case MOD_AHD: row({number(o + 3, "ATTACK", x, 0, 255, 0), number(o + 4, "HOLD", x + wide, 0, 255, 0), number(o + 5, "DECAY", x + 2 * wide, 0, 255, 12)}); break;

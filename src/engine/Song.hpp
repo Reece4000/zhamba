@@ -88,6 +88,8 @@ enum {
 };
 enum { kMinTempo = 20, kMaxTempo = 300 };
 
+extern const char kNameCharacters[44]; // what the names of instruments and CCs are made of
+
 struct Song {
 	enum {
 		SONG = 0,

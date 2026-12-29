@@ -105,9 +105,12 @@ static void sanitizeCommands(uint8_t* c) {
 		}
 	}
 }
+const char kNameCharacters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+#./&";
 static void sanitizeText(uint8_t* t, int n) {
 	for (int i = 0; i < n; i++)
-		if (t[i] < 32 || t[i] > 126 || t[i] == '"' || t[i] == '\\')
+		if (t[i] >= 'a' && t[i] <= 'z')
+			t[i] = (uint8_t) (t[i] - 32);
+		else if (!t[i] || !std::strchr(kNameCharacters, t[i]))
 			t[i] = ' ';
 }
 
