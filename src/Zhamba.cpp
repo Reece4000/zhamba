@@ -1,5 +1,6 @@
 // The tracker. The audio thread plays; everything that has to do with editing belongs to the window's thread.
 #include "Drawing.hpp"
+#include "engine/Repeat.hpp"
 #include <atomic>
 using namespace zhamba;
 
@@ -97,15 +98,11 @@ struct ZhambaModule : engine::Module {
 		hands[key] = on ? was | hand : was & ~hand;
 		if (!was && hands[key]) {
 			editor.keyDown((Key) key, system::getTime());
-			if (key <= KEY_RIGHT) {
-				repeating = key;
-				repeatAt = system::getTime() + .27;
-			}
+			repeat.press((Key) key, system::getTime());
 		}
 		else if (was && !hands[key]) {
 			editor.keyUp((Key) key);
-			if (repeating == key)
-				repeating = -1;
+			repeat.release((Key) key, system::getTime());
 		}
 	}
 	void letGo(int which) { // of every key that these hands hold
@@ -131,10 +128,9 @@ struct ZhambaModule : engine::Module {
 			if (on != !!(hands[k] & HAND_PARAM))
 				hold(k, HAND_PARAM, on);
 		}
-		if (repeating >= 0 && now >= repeatAt) {
-			editor.keyRepeat((Key) repeating);
-			repeatAt = now + .052;
-		}
+		const int again = repeat.due(now);
+		if (again >= 0)
+			editor.keyRepeat((Key) again);
 		Recorded r;
 		while (player.nextRecorded(r))
 			editor.write(r);
@@ -227,8 +223,8 @@ struct ZhambaModule : engine::Module {
 private:
 	Schmitt gateIn[kKeys];
 	int gateWait = 0;
-	int repeating = -1;
-	double repeatAt = 0., lastFrame = -1e9, traceAt = 0.;
+	Repeat repeat;
+	double lastFrame = -1e9, traceAt = 0.;
 
 	struct Place {
 		const char* name;
