@@ -394,7 +394,8 @@ struct ZhambaWidget : app::ModuleWidget {
 		}
 		if (key < 0)
 			return;
-		if (e.action != GLFW_REPEAT)
+		// Only these two: the system also sends GLFW_REPEAT, and Rack RACK_HELD for every picture, while the key stays down.
+		if (e.action == GLFW_PRESS || e.action == GLFW_RELEASE)
 			tracker->hold(key, hand, e.action == GLFW_PRESS);
 		e.consume(target);
 	}
