@@ -141,7 +141,7 @@ A held arrow repeats. Right-click the module to set how long it waits first (**R
 | Command | What it does |
 | --- | --- |
 | `NTE xy` | Take the note from `x`, in the song's scale. `y` 0: the track's note, or an input's V/OCT. `y` 1 to 9: up from the step's own note by the level of `x`, all of it being that many octaves |
-| `INP xy` | The level of `x` sets how much there is of the command to its left: none at the bottom, all of it at the top. In the first column it sets the velocity. `y` 1: inverted. RET, ARP and VIB go on following it while the note sounds |
+| `INP xy` | The level of `x` sets how much there is of the command to its left: none at the bottom, all of it at the top. In the first column it sets the velocity. `y` 1: inverted. RET, ARP and VIB go on following it until the note is over |
 | `IFH xy` | Play what is to the left only if `x` is high. `y` 1: only if it is low |
 | `JMP xy` | Jump to the row that the level of `x` points at. `y` limits it to the first rows; 0 is all 16 |
 | `HLD xy` | Repeat this step while `x` is high. `y` 1: while it is low |
@@ -167,7 +167,7 @@ The order of the tracks makes no difference. In each tick the steps that listen 
 | `CHA xx` | Chance that what is to the left plays. `FF` is always |
 | `DEL xx` | Delay the step by `xx` ticks |
 | `KIL xx` | End the note after `xx` ticks |
-| `RET xy` | Retrigger every `y` ticks. `x` 1 to 7: quieter each time. `x` 9 to F: louder |
+| `RET xy` | Retrigger every `y` ticks until the track's next note, OFF or `KIL`. Each time lasts as long as the instrument's GATE. `x` 1 to 7: quieter each time, and it stops when the velocity gets to 0. `x` 9 to F: louder |
 | `REP xx` | Repeat the column's last command on every step, adding `xx` each time. `00` ends it |
 | `RND xy` | Add up to `x` and up to `y` to the two digits of the command to the left. A track stays a track, an input an input and a result a result. In the first column: up to `x` octaves and `y` semitones to the note |
 | `INS xx` | Play this step on instrument `xx`, 00 to 0B |

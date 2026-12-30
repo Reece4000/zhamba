@@ -115,11 +115,16 @@ public:
 		int vel;
 		float velMul;
 		float cc[kCcs];   // volts
-		int kill, retEvery, retCount, retVel;
+		int gateLen, gateLeft; // the instrument's GATE in ticks, or 0, and what is left of it
+		int kill;              // ticks until KIL ends the note, or 0
+		bool rolls;            // RET strikes the note again and again. The gate may close in between
+		int retEvery, retCount, retVel;
+		bool due;              // it is struck again in this tick, if no new note comes first
+		int velWas;            // before that
 		int arpX, arpY, arpStep, arpCount;
 		int vibSpeed, vibDepth;
 		double vibPhase;
-		Listen live[3];   // inputs that go on turning ARP, VIB and RET while the note sounds
+		Listen live[3];   // inputs that go on turning ARP, VIB and RET until the note is over
 		int owner; // the track, or -1
 		int table, tableRow, tableShown, tableWait, tableTsp, tableCmdTsp;
 		bool tableFresh;
@@ -129,6 +134,7 @@ public:
 		ModState mod[kMods];
 		float out[kChannels];
 		float level;
+		bool sounds() const { return gate || rolls; }
 	};
 
 	Engine();
@@ -261,7 +267,11 @@ private:
 	void pitchTo(Voice& v, float note, int slide);
 	float slid(const Voice& v) const;
 	void fire(Voice& v);
+	void closeGate(Voice& v);
 	void gateOff(Voice& v);
+	void stopRoll(Voice& v);
+	void strikeAgain(const bool* waits);
+	void endNote(int track);
 	void exec(Voice& v, int cmd, int value, bool own, const Listen& live);
 	void startTable(Voice& v);
 	int tableRow(Voice& v);

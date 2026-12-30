@@ -152,6 +152,69 @@ TEST(command_RET) {
 	CHECK_NEAR(play("C-4 64 0 RET 94").hits[1].vel, 108 / 12.7, 1e-4);
 	CHECK_EQ(r.rises[0], (Times{0, 4048, 8048}));
 }
+// Every strike has the instrument's GATE, however short, and the roll goes on when it has closed.
+TEST(command_RET_with_a_short_gate) {
+	Rig same({"INST 0 \"\" 00 03", "PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 0 2 OFF"});
+	same.phrase().run(6000 * 4);
+	CHECK_EQ(same.at(), (Times{0, 3000, 6000, 9000})); // and none with the OFF
+	CHECK_EQ(same.rises[0], (Times{0, 3048, 6048, 9048}));
+	CHECK_EQ(same.falls[0], (Times{3000, 6000, 9000, 12000}));
+	Rig gaps({"INST 0 \"\" 00 01", "PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 0 1 C-4 64 0"}); // the gate closes in between
+	gaps.phrase().run(6000 * 3);
+	CHECK_EQ(gaps.rises[0], (Times{0, 3000, 6000}));
+	CHECK_EQ(gaps.falls[0], (Times{1000, 4000, 7000}));
+	Rig longer({"INST 0 \"\" 00 04", "PHRASE 0 0 C-4 64 0 RET 03 KIL 08"}); // KIL ends the roll as well
+	longer.phrase().run(6000 * 4);
+	CHECK_EQ(longer.at(), (Times{0, 3000, 6000}));
+	CHECK_EQ(longer.falls[0], (Times{3000, 6000, 8000}));
+	Rig late({"INST 0 \"\" 00 02", "PHRASE 0 0 C-4 64 0", "PHRASE 0 1 --- -- -- RET 02"}); // the note is over already
+	late.phrase().run(6000 * 3);
+	CHECK_EQ(late.at(), (Times{0}));
+	Rig off({"INST 0 \"\" 00 02", "PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 0 1 --- -- -- RET 00"});
+	off.phrase().run(6000 * 3);
+	CHECK_EQ(off.at(), (Times{0, 3000}));
+	Rig input({"INST 0 \"\" 00 01", "PHRASE 0 0 C-4 64 0 RET 04 INP A0"}); // an input starts it after the gate, and stops it
+	input.before = [&](long t) { input.in.in[0] = t > 6500 && t < 15500 ? 10.f : 0.f; };
+	input.phrase().run(6000 * 5);
+	CHECK_EQ(input.at(), (Times{0, 10000, 14000}));
+	Rig table({"INST 0 \"\" 00 01 02 01 01", "TABLE 2 0 00 --", "TABLE 2 1 01 --", "TABLE 2 2 02 --", "TABLE 2 3 03 --", "PHRASE 0 0 C-4 64 0 RET 03"}); // its table runs on
+	table.phrase().run(3500);
+	CHECK_NEAR(table.out(CH_PITCH), 3. / 12., 1e-5);
+}
+TEST(command_RET_stops_when_it_has_faded_out) {
+	Rig r({"INST 0 \"\" 00 02", "PHRASE 0 0 C-4 20 0 RET 22"}); // 32, 16, and then nothing
+	r.phrase().run(6000 * 4);
+	CHECK_EQ(r.at(), (Times{0, 2000}));
+	CHECK_NEAR(r.hits[1].vel, 16 / 12.7, 1e-4);
+	CHECK_NEAR(r.out(CH_VEL), 16 / 12.7, 1e-4); // for the release of the last one
+	CHECK_NEAR(r.out(CH_GATE), 0., 0.);
+	Rig hold({"PHRASE 0 0 C-4 20 0 RET 22"}); // a gate without an end closes then too
+	hold.phrase().run(6000 * 4);
+	CHECK_EQ(hold.at(), (Times{0, 2000}));
+	CHECK_EQ(hold.falls[0], (Times{2000, 4000}));
+	Rig up({"PHRASE 0 0 C-4 74 0 RET 93"}); // louder, and no louder than 7F
+	up.phrase().run(10000);
+	CHECK_EQ(up.at(), (Times{0, 3000, 6000, 9000}));
+	CHECK_NEAR(up.hits[3].vel, 10., 1e-4);
+}
+TEST(command_RET_ends_with_the_tracks_next_note) {
+	const std::vector<std::string> song = {"INST 0 \"\" 00 02", "INST 1 \"\" 00 02", "SONG 0 00 01", "CHAIN 0 0 00 00", "CHAIN 1 0 01 00", "PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 0 1 C-4 64 1", "PHRASE 1 1 C-4 64 2"};
+	Rig r(song);
+	r.playSong().run(6000 * 4);
+	CHECK_EQ(r.at(0), (Times{0, 3000})); // not once more together with the next note
+	CHECK_EQ(r.at(1), (Times{6000}));
+	Rig other({"INST 0 \"\" 00 02", "SONG 0 00 01", "CHAIN 0 0 00 00", "CHAIN 1 0 01 00", "PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 1 1 C-4 64 2"}); // another track's note doesn't
+	other.playSong().run(6000 * 2);
+	CHECK_EQ(other.at(0), (Times{0, 3000, 6000, 9000}));
+	Rig hold({"PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 0 1 C-4 64 1"}); // a note without a gate's end stays, as it does without RET
+	hold.phrase().run(6000 * 2);
+	CHECK_EQ(hold.at(0), (Times{0, 3000}));
+	CHECK_NEAR(hold.out(CH_GATE), 10., 0.);
+	CHECK_NEAR(hold.out(CH_VEL), 100 / 12.7, 1e-4);
+	Rig reads({"INST 0 \"\" 00 02", "SONG 0 00 01", "CHAIN 0 0 00 00", "CHAIN 1 0 01 00", "PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 1 1 C-4 64 2 IFH 01"}); // who listens hears the strike of the same tick
+	reads.playSong().run(6000 * 2);
+	CHECK_EQ(reads.at(2), Times());
+}
 TEST(command_REV) {
 	Rig r({"PHRASE 0 2 --- -- -- REV A0"});
 	r.before = [&](long t) { r.in.in[0] = t < 33000 ? 10.f : 0.f; };

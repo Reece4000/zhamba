@@ -345,7 +345,7 @@ void Engine::stop() {
 	playing = false;
 	for (Voice& v : voices) {
 		gateOff(v);
-		v.retEvery = v.arpX = v.arpY = v.kill = 0;
+		v.arpX = v.arpY = 0;
 		v.table = -1;
 	}
 }
@@ -642,8 +642,7 @@ bool Engine::trackStep(int n, Walk& w, bool afterOthers) {
 				case CMD_HOP:
 					if (r.value[j] == 255) {
 						t.on = false;
-						if (t.inst < kInstruments && voices[t.inst].owner == n)
-							gateOff(voices[t.inst]);
+						endNote(n);
 						return true;
 					}
 					if (w.moves >= 32)
@@ -765,10 +764,8 @@ void Engine::runRow(int n, Row& r) {
 
 	if (t.skip == r.row) // it was played by hand a moment ago
 		t.skip = -1;
-	else if (note == kOff) {
-		if (v && v->owner == n)
-			gateOff(*v);
-	}
+	else if (note == kOff)
+		endNote(n);
 	else if (!(muted >> n & 1)) {
 		if (note != kNone) {
 			t.note = note;
@@ -810,16 +807,20 @@ void Engine::startTable(Voice& v) {
 
 void Engine::trigger(Voice& v, int owner, int note, int vel, int slide) {
 	const uint8_t* p = b() + Song::inst(index(v));
+	for (Voice& o : voices) // a track's next note ends its roll, also one on another instrument
+		if (o.owner == owner)
+			stopRoll(o);
 	v.owner = owner;
 	v.vel = vel;
 	v.velMul = 1.f;
 	v.tableTsp = v.tableCmdTsp = 0;
 	v.arpX = v.arpY = v.arpStep = v.arpCount = 0;
 	v.vibDepth = 0;
-	v.retEvery = 0;
+	stopRoll(v);
 	for (Listen& l : v.live)
 		l = Listen();
-	v.kill = p[INST_GATE];
+	v.gateLen = p[INST_GATE];
+	v.kill = 0;
 	for (int c = 0; c < kCcs; c++) // what commands set belongs to the note before
 		v.cc[c] = song->ccVolts(index(v), c, p[INST_CC + c * CC_SIZE + CC_VALUE]);
 	v.root = note;
@@ -848,6 +849,7 @@ void Engine::fire(Voice& v) {
 	if (v.high) // a gate that is still up falls for a millisecond, so that the next module sees it rise
 		v.gap = gapLength();
 	v.gate = true;
+	v.gateLeft = v.gateLen;
 	v.trig++;
 	if (v.owner >= 0) {
 		strikes[v.owner]++;
@@ -859,14 +861,49 @@ void Engine::fire(Voice& v) {
 	}
 }
 
-void Engine::gateOff(Voice& v) {
+void Engine::closeGate(Voice& v) {
 	if (v.gate)
 		for (ModState& s : v.mod) {
 			s.rel = 0.;
 			s.level = s.value;
 		}
 	v.gate = false;
-	v.gap = 0;
+	v.gap = v.gateLeft = 0;
+}
+
+// The note is over, and nothing strikes it again.
+void Engine::gateOff(Voice& v) {
+	closeGate(v);
+	stopRoll(v);
+	v.kill = 0;
+}
+
+void Engine::stopRoll(Voice& v) {
+	if (v.due) { // the strike of this tick doesn't happen
+		v.due = false;
+		v.vel = v.velWas;
+		if (v.gateLen && !v.gateLeft)
+			closeGate(v);
+	}
+	v.rolls = false;
+	v.retEvery = 0;
+	v.live[2] = Listen();
+}
+
+// OFF, and the end of a track: its instrument's note, and a roll that it may have left on another one.
+void Engine::endNote(int n) {
+	for (Voice& v : voices)
+		if (v.owner == n && (v.rolls || index(v) == tracks[n].inst))
+			gateOff(v);
+}
+
+// The rolls' strikes come after the steps of their tick, because a new note there ends the roll before it strikes once more.
+void Engine::strikeAgain(const bool* waits) {
+	for (Voice& v : voices)
+		if (v.due && (v.owner < 0 || !waits[v.owner])) {
+			v.due = false;
+			fire(v);
+		}
 }
 
 void Engine::exec(Voice& v, int cmd, int value, bool own, const Listen& live) {
@@ -894,6 +931,13 @@ void Engine::exec(Voice& v, int cmd, int value, bool own, const Listen& live) {
 			v.live[1] = live;
 			break;
 		case CMD_RET:
+			if (!v.sounds()) // there is nothing to strike again
+				break;
+			if (!y && live.source < 0) {
+				stopRoll(v);
+				break;
+			}
+			v.rolls = true;
 			v.retEvery = y;
 			v.retCount = 0;
 			v.retVel = x < 8 ? -x * 8 : (x - 8) * 8;
@@ -912,7 +956,7 @@ void Engine::exec(Voice& v, int cmd, int value, bool own, const Listen& live) {
 	}
 }
 
-// A source goes on turning ARP, VIB and RET while the note sounds.
+// A source goes on turning ARP, VIB and RET until the note is over.
 void Engine::follow(Voice& v) {
 	static const int cmds[3] = {CMD_ARP, CMD_VIB, CMD_RET};
 	for (int k = 0; k < 3; k++) {
@@ -1011,7 +1055,7 @@ int Engine::tableRow(Voice& v) {
 // In a tick everything has its turn, and nothing depends on which track or instrument comes first: what a command reads was
 // there before its turn began.
 void Engine::stepTable(Voice& v) {
-	if (v.table < 0 || !v.gate)
+	if (v.table < 0 || !v.sounds())
 		return;
 	if (v.tableWait <= 0) {
 		const int speed = b()[Song::inst(index(v), INST_TABLE_SPEED)];
@@ -1024,23 +1068,37 @@ void Engine::stepTable(Voice& v) {
 void Engine::tick() {
 	look();
 	for (Voice& v : voices) {
-		if (v.gate)
+		if (v.sounds())
 			follow(v);
 		if (v.kill && !--v.kill)
 			gateOff(v);
-		if (v.retEvery && v.gate && ++v.retCount >= v.retEvery) {
+		if (v.retEvery && v.sounds() && ++v.retCount >= v.retEvery) {
 			v.retCount = 0;
-			v.vel = clamp(v.vel + v.retVel, 0, 127);
-			fire(v);
+			v.velWas = v.vel;
+			const int vel = std::min(127, v.vel + v.retVel);
+			if (vel > 0) {
+				v.vel = vel;
+				v.due = true;
+			}
+			else // it has faded out. VEL stays where it was, for the last strike's release
+				gateOff(v);
+		}
+		// the instrument's GATE: a KIL takes its place, and in a roll it is the length of every strike
+		if (v.gateLeft && !--v.gateLeft && !v.due) {
+			if (v.rolls)
+				closeGate(v);
+			else if (!v.kill)
+				gateOff(v);
 		}
 		if ((v.arpX || v.arpY) && ++v.arpCount >= std::max<int>(1, b()[Song::inst(index(v), INST_ARP_SPEED)])) {
 			v.arpCount = 0;
 			v.arpStep = (v.arpStep + 1) % (v.arpY ? 3 : 2);
 		}
 	}
+	bool waits[kTracks] = {};
 	if (playing) {
 		Walk walks[kTracks];
-		bool waits[kTracks] = {}, any = false;
+		bool any = false;
 		for (int n = 0; n < kTracks; n++) {
 			Track& t = tracks[n];
 			if (!t.on)
@@ -1059,6 +1117,7 @@ void Engine::tick() {
 			if (!waits[n])
 				t.wait--;
 		}
+		strikeAgain(waits);
 		if (any) { // now the steps that read a track or a result: they hear what the others have just played
 			look();
 			for (int n = 0; n < kTracks; n++) {
@@ -1070,10 +1129,12 @@ void Engine::tick() {
 				else
 					runRow(n, pending[n]);
 				t.wait--;
+				waits[n] = false;
 			}
 		}
 		songTicks++;
 	}
+	strikeAgain(waits);
 	look();
 	for (Voice& v : voices)
 		stepTable(v);
@@ -1112,7 +1173,7 @@ void Engine::preview(int i, int note, int vel) {
 		return;
 	Voice& v = voices[i];
 	trigger(v, -1, clamp<int>(note, 0, kNotes - 1), clamp(vel, 0, 127), 0);
-	v.kill = 0;
+	v.gateLen = v.gateLeft = 0; // it lasts until the key is let go
 	soundNow(v);
 }
 
