@@ -12,8 +12,8 @@
     {
       "slug": "Zhamba",
       "name": "Zhamba",
-      "description": "Tracker with eight tracks and twelve instruments, and commands that read four inputs",
-      "tags": ["Sequencer", "Polyphonic"],
+      "description": "Tracker with eight tracks and twelve instruments, logic between its tracks and your cables, and commands that listen to both",
+      "tags": ["Sequencer", "Logic", "Polyphonic"],
       "keywords": "tracker chiptune pattern phrase chain table groove"
     },
     {

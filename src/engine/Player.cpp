@@ -35,12 +35,23 @@ void Player::writeView(const Inputs& in) {
 	w.mode = engine.playMode();
 	w.tempo = engine.shownTempo();
 	const int reads = engine.takeRead();
+	engine.hearAll();
 	for (int k = 0; k < 4; k++) {
 		w.in[k] = in.in[k];
 		w.patched[k] = in.patched[k];
+	}
+	for (int k = 0; k < kSources; k++) {
 		if (reads >> k & 1)
 			readCount[k]++;
 		w.readCount[k] = readCount[k];
+		const Engine::Heard& h = engine.heardNow(k);
+		View::SourceView& v = w.sources[k];
+		v.note = h.note;
+		v.pitch = h.pitch;
+		v.level = h.level;
+		v.on = h.on;
+		v.strikes = h.strikes;
+		v.inst = (uint8_t) (isTrack(k) ? engine.track(k).inst : kNone);
 	}
 	for (int i = 0; i < kTracks; i++) {
 		const Engine::Track& t = engine.track(i);

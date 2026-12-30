@@ -31,8 +31,14 @@ uint8_t commandMax(int c) {
 		default: return 255;
 	}
 }
-bool commandReadsInput(int c) { return c == CMD_HLD || c == CMD_IFH || c == CMD_INP || c == CMD_JMP || c == CMD_NTE || c == CMD_REV; }
+bool commandReadsSource(int c) { return c == CMD_HLD || c == CMD_IFH || c == CMD_INP || c == CMD_JMP || c == CMD_NTE || c == CMD_REV; }
 uint8_t commandDigitMax(int c) { return c == CMD_NTE ? 9 : c == CMD_JMP ? 15 : 1; }
+
+uint8_t amongItsKind(int from, int turned) {
+	const int by = (turned >> 4) - from;
+	const int to = isTrack(from) ? (from + by) & (kTracks - 1) : isInput(from) ? SOURCE_A + ((from - SOURCE_A + by) & 3) : sourceOf((resultOf(from) + by) & (kResults - 1));
+	return (uint8_t) (to << 4 | (turned & 15));
+}
 
 std::string noteName(uint8_t n) {
 	if (n == kOff)
@@ -99,10 +105,8 @@ static void sanitizeCommands(uint8_t* c) {
 		if (!c[0] || c[0] >= kCommands)
 			c[0] = c[1] = 0;
 		cap(c[1], commandMax(c[0]));
-		if (commandReadsInput(c[0])) {
-			const int input = c[1] >> 4, digit = c[1] & 15;
-			c[1] = (uint8_t) ((input < 10 || input > 13 ? 10 : input) << 4 | (digit > commandDigitMax(c[0]) ? 0 : digit));
-		}
+		if (commandReadsSource(c[0]) && (c[1] & 15) > commandDigitMax(c[0]))
+			c[1] &= 0xf0;
 	}
 }
 const char kNameCharacters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+#./&";

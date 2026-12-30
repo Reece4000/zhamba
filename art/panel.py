@@ -13,6 +13,7 @@
 It needs Node, Chrome, Blender 5 and Python with Pillow. If they are somewhere else, set CHROME and BLENDER.
 The steps in between are kept in build/art. Building the plugin itself needs none of this."""
 import json, os, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image
 
@@ -70,11 +71,12 @@ def main():
     for what in ('panel', 'keys'):
         lettering(what, ((width + split) * 8, height * 8))
     scale, samples = (2, 24) if DRAFT else (4, 80)
-    up = render('up.png', scale, samples)
     if DRAFT:
+        render('up.png', scale, samples)
         print(WORK / 'up.png')
         return
-    down = render('down.png', scale, samples, 'down')
+    with ThreadPoolExecutor(2) as both:
+        up, down = both.map(lambda more: render(*more), (('up.png', scale, samples), ('down.png', scale, samples, 'down')))
 
     def cut(picture, name, x, y, w, h):
         box = [round(v * scale) for v in (x, y, x + w, y + h)]

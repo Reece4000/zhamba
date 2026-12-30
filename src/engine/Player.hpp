@@ -3,6 +3,7 @@
 #pragma once
 #include "Engine.hpp"
 #include "Queue.hpp"
+#include <algorithm>
 
 namespace zhamba {
 
@@ -35,9 +36,19 @@ struct View {
 	float tempo = 120.f;
 	float in[4] = {};
 	bool patched[4] = {};
-	uint8_t readCount[4] = {}; // goes up while a command reads the input
+	uint8_t readCount[kSources] = {}; // goes up while a command reads the source
+	struct SourceView {
+		float note, pitch, level;
+		bool on;
+		uint8_t strikes, inst; // the instrument that a track plays, or kNone
+	} sources[kSources];
 	TrackView tracks[kTracks] = {};
 	VoiceView voices[kInstruments] = {};
+
+	View() { // before the engine has run
+		const SourceView silent = {kMiddleC, kMiddleC, 0.f, false, 0, kNone};
+		std::fill(sources, sources + kSources, silent);
+	}
 };
 
 class Player : Listener {
@@ -70,6 +81,8 @@ public:
 	}
 	void process(const Inputs& in);
 	float out(int inst, int channel) const { return engine.out(inst, channel); }
+	float resultVolts(int result) const { return engine.resultVolts(result); }
+	float resultGate(int result) const { return engine.resultGate(result); }
 	bool isPlaying() const { return engine.isPlaying(); }
 
 private:
@@ -82,7 +95,7 @@ private:
 	Queue<LaneRow, 512> lanes;
 	const Song* playingFrom = nullptr;
 	int viewEvery = 490, viewIn = 0;
-	uint8_t readCount[4] = {};
+	uint8_t readCount[kSources] = {};
 
 	void takeSong();
 	void writeView(const Inputs& in);

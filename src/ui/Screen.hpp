@@ -1,4 +1,4 @@
-// What the displays show: one picture of whole pixels that covers all seven of them. It knows nothing of Rack or of how the
+// What the displays show: one picture of whole pixels that covers all nine of them. It knows nothing of Rack or of how the
 // picture gets onto the panel.
 #pragma once
 #include "../engine/Editor.hpp"
@@ -78,8 +78,11 @@ private:
 	std::vector<bool> wasShown;
 	float traces[4][kTrace];
 	int traceCount[4] = {};
-	uint8_t readCount[4] = {};
-	double readAt[4];
+	uint8_t readCount[kSources] = {};
+	double readAt[kSources];
+	double lowest = 48., highest = 60.; // what the lines of X and Y lie between
+	bool riding = false;
+	double ride[2] = {}; // their letters, on the way to where the lines are
 	bool hasMiddle[kInstruments] = {};
 	double middle[kInstruments] = {};
 	std::unordered_map<uint64_t, Colour> tones; // worked out once
@@ -132,6 +135,30 @@ private:
 	std::string nameOf(int i) const;
 	bool isMutedInstrument(int i) const;
 	const LaneRow* laneAt(int x) const;
+	Colour colourOf(int source, int inst) const;
+	void sources();
+	void logic();
+};
+
+// The lamps of the logic centre: a light from 0 to 1 and its colour for each of layout::kLamps. The ones around a knob show
+// what each source does, and the one that is chosen stays on.
+class Lamps {
+public:
+	struct Lamp {
+		float light;
+		Colour colour;
+	};
+	enum { DIALS = 2, PLACES = 12, VOLTS = DIALS * PLACES, GATES = VOLTS + kResults, kLamps = GATES + kResults };
+	const Lamp& operator[](int i) const { return lamps[i]; }
+	void update(const Editor& editor, const View& view, double now); // milliseconds
+	static int sourceAt(int place) { return isTrack(place) ? place : place - kTracks + SOURCE_A; } // around a dial: 0 to 7, A to D
+
+private:
+	Lamp lamps[kLamps] = {};
+	float glow[kLamps] = {};
+	uint8_t strikes[kSources] = {};
+	bool on[kSources] = {};
+	double last = -1e9;
 };
 
 } // namespace zhamba

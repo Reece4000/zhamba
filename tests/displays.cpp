@@ -120,7 +120,7 @@ TEST(screen_shows_the_song_as_it_is) {
 			for (int j = 0; j < kColumns; j++) {
 				const int cmd = o[3 + 2 * j], value = o[4 + 2 * j];
 				wrong += !look.written(cmd ? commandName(cmd) : "---", left(x[j]), top(r));
-				if (!cmd || !commandReadsInput(cmd))
+				if (!cmd || !commandReadsSource(cmd))
 					wrong += !look.written(cmd ? hex(value) : "--", left(x[j]) + 28, top(r));
 				else
 					wrong += !look.written(hex(value & 15, 1), left(x[j]) + 36, top(r));
@@ -362,6 +362,97 @@ TEST(screen_input_shows_volts_only_when_patched) {
 	}
 }
 
+TEST(screen_logic_centre_names_its_sources) {
+	Look look;
+	const Area& v = kViews[DISPLAY_SOURCES];
+	look.ed.sourceX = 3;
+	look.ed.sourceY = SOURCE_A + 1;
+	look.view.sources[3].inst = 5;
+	look.view.sources[3].on = true;
+	look.view.sources[3].note = kMiddleC;
+	look.draw();
+	const Palette p = look.screen.colours();
+	CHECK(look.written("X", v.x + 2, v.y + 6));
+	CHECK(look.written("Y", v.x + 64, v.y + 6));
+	CHECK(look.at(v.x, v.y) == p.inst[5]); // filled in the colour of its instrument while it sounds
+	CHECK(look.at(v.x + 62, v.y) == p.band);
+	look.view.sources[3].on = false;
+	look.draw();
+	CHECK(look.at(v.x, v.y) == p.band);
+	CHECK(look.count(v.x, v.y, 11, v.h, p.inst[5]) > 0); // and in its letter when it is silent
+}
+TEST(screen_logic_centre_draws_what_was_compared) {
+	Look look;
+	const Area& v = kViews[DISPLAY_LOGIC];
+	LaneRow l = LaneRow();
+	const LaneRow::Compared x = {60.f, true, 1, 2}, y = {50.f, true, 1, 4};
+	l.compared[0] = x;
+	l.compared[1] = y;
+	l.on[RESULT_MAX] = true;
+	look.ed.sourceX = 0;
+	look.ed.sourceY = 1;
+	look.view.playing = true;
+	look.view.sources[SOURCE_MAX].on = true;
+	for (int n = 0; n < 300; n++)
+		look.screen.lane(l);
+	for (int n = 0; n < 100; n++)
+		look.draw();
+	const Palette p = look.screen.colours();
+	auto height = [&](Colour c) { // of the letter that rides on the line
+		for (int j = 0; j < 70; j++)
+			if (look.at(v.x + v.w - 1, v.y + j) == c)
+				return j;
+		return -1;
+	};
+	CHECK(height(p.inst[2]) >= 0);
+	CHECK(height(p.inst[2]) + 11 < height(p.inst[4]));
+	const char* const digits[kResults] = {"8", "9", "E", "F"};
+	for (int i = 0; i < kResults; i++) {
+		CHECK(look.written(digits[i], v.x + v.w - 9, v.y + 70 + 1 + i * 16 + 3));
+		CHECK_EQ(look.at(v.x + v.w - 11, v.y + 71 + i * 16) == p.mark, i == RESULT_MAX);
+	}
+	CHECK_EQ(kViews[DISPLAY_LOGIC].h, 70 + kResults * 16 + 1);
+}
+TEST(lamps_show_the_sources_and_what_comes_of_them) {
+	Look look;
+	Lamps lamps;
+	View& v = look.view;
+	look.ed.sourceX = 2;
+	look.ed.sourceY = SOURCE_A;
+	double now = 1000.;
+	auto wait = [&](double ms) {
+		for (const double end = now + ms; now < end;)
+			lamps.update(look.ed, v, now += 16.);
+	};
+	wait(1000.);
+	std::vector<int> lit;
+	for (int i = 0; i < Lamps::kLamps; i++)
+		if (lamps[i].light > .01f)
+			lit.push_back(i);
+	CHECK_EQ(lit, (std::vector<int>{2, Lamps::PLACES + 8})); // only the two that are chosen
+	v.sources[5].strikes++; // a note on another track
+	v.sources[5].inst = 1;
+	wait(16.);
+	CHECK(lamps[5].light > .25f && lamps[5].light < lamps[2].light);
+	CHECK(lamps[5].colour == palette(0).inst[1]);
+	wait(1000.);
+	CHECK(lamps[5].light < .01f);
+	v.sources[2].on = true;
+	wait(500.);
+	CHECK(lamps[2].light > .8f);
+	v.sources[SOURCE_MIN].on = true;
+	wait(500.);
+	CHECK(lamps[Lamps::GATES + RESULT_MIN].light >= .75f);
+	v.sources[SOURCE_MIN].on = false;
+	v.sources[SOURCE_DIFF].pitch = kMiddleC + 12;
+	wait(1000.);
+	CHECK(lamps[Lamps::GATES + RESULT_MIN].light < .01f);
+	const Colour above = lamps[Lamps::VOLTS + RESULT_DIFF].colour;
+	CHECK(lamps[Lamps::VOLTS + RESULT_DIFF].light > .9f);
+	v.sources[SOURCE_DIFF].pitch = kMiddleC - 12;
+	wait(16.);
+	CHECK(lamps[Lamps::VOLTS + RESULT_DIFF].colour != above); // which of the two is higher
+}
 TEST(screen_tempo_is_what_the_engine_says) {
 	Look look;
 	const Area& v = kViews[DISPLAY_TEMPO];
@@ -376,6 +467,45 @@ TEST(screen_tempo_is_what_the_engine_says) {
 					blank = i;
 		CHECK(look.written(s.substr(1), v.x - blank + 8, v.y));
 	}
+}
+
+// All that the line at the foot ever says of a command has room there.
+TEST(screen_line_at_the_foot_is_long_enough) {
+	Look look;
+	Editor& ed = look.ed;
+	std::string longest;
+	auto see = [&]() {
+		if (smallWidth(ed.info()) > smallWidth(longest))
+			longest = ed.info();
+	};
+	const int off = Song::step(0, 0) + 3;
+	for (int k = 0; k < 8; k++)
+		look.doc.set(Song::inst(0, INST_NAME) + k, 'W');
+	ed.screen = SCREEN_PHRASE;
+	ed.putCursor(SCREEN_PHRASE, 0, 3);
+	for (int c = 1; c < kCommands; c++) {
+		look.doc.set(off, c);
+		for (int pair = 0; pair < (commandReadsSource(c) ? 4 : 1); pair++) {
+			ed.sourceX = pair & 1 ? SOURCE_A + 3 : 0;
+			ed.sourceY = pair & 2 ? SOURCE_A + 3 : 4;
+			for (int v = 0; v < 256; v++) {
+				look.doc.set(off + 1, v);
+				see();
+			}
+		}
+	}
+	look.doc.finish();
+	ed.keyDown(KEY_EDIT, 1.);
+	ed.keyDown(KEY_UP, 1.);
+	CHECK(ed.picking);
+	for (ed.pickX = 0; ed.pickX < Editor::pickColumns(); ed.pickX++)
+		for (ed.pickY = 1; Editor::pickColumn(ed.pickX)[ed.pickY]; ed.pickY++)
+			see();
+	ed.pickX = 0;
+	ed.pickY = 1;
+	if (smallWidth(longest) > END - CX)
+		std::printf("  %d of %d: %s\n", smallWidth(longest), END - CX, longest.c_str());
+	CHECK(smallWidth(longest) <= END - CX);
 }
 
 TEST(screen_has_every_letter_it_needs) {
@@ -420,9 +550,11 @@ TEST(screen_has_every_letter_it_needs) {
 
 // Whatever the keys, the clicks and the engine do. The sanitizers watch.
 TEST(screen_takes_anything) {
+	bool dark = true;
 	for (int seed = 1; seed <= 24; seed++) {
 		Random r(seed);
 		Look look(randomSong(seed));
+		Lamps lamps;
 		for (int n = 0; n < 60; n++) {
 			for (int k = r(4); k > 0; k--)
 				if (r(3))
@@ -459,7 +591,25 @@ TEST(screen_takes_anything) {
 					mod = z;
 				}
 			}
-			look.screen.lane(lane);
+			for (int k = 0; k < kSources; k++) {
+				const View::SourceView q = {(float) (r(400) - 200), (float) (r(400) - 200), (float) r(100) / 99.f, r(2) > 0, (uint8_t) r(256), (uint8_t) (r(4) ? r(kInstruments) : kNone)};
+				v.sources[k] = q;
+			}
+			for (LaneRow::Compared& q : lane.compared) {
+				const LaneRow::Compared z = {(float) (r(400) - 200), r(2) > 0, (uint8_t) r(256), (uint8_t) (r(4) ? r(kInstruments) : kNone)};
+				q = z;
+			}
+			for (int k = 0; k < kResults; k++) {
+				lane.strikes[k] = (uint8_t) r(256);
+				lane.on[k] = r(2) > 0;
+			}
+			look.ed.sourceX = Lamps::sourceAt(r(Lamps::PLACES));
+			look.ed.sourceY = Lamps::sourceAt(r(Lamps::PLACES));
+			lamps.update(look.ed, v, look.ms);
+			for (int k = 0; k < Lamps::kLamps; k++)
+				dark = dark && lamps[k].light >= 0.f && lamps[k].light <= 1.f;
+			for (int k = r(9); k >= 0; k--)
+				look.screen.lane(lane);
 			look.screen.trace(v);
 			StepShown step = StepShown();
 			step.phrase = (uint8_t) r(256);
@@ -475,7 +625,7 @@ TEST(screen_takes_anything) {
 				look.ed.clickInstrument(h.a);
 		}
 	}
-	CHECK(true);
+	CHECK(dark);
 }
 
 TEST(screen_place_from_a_patch) { // what a saved patch says is put within bounds

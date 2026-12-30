@@ -11,6 +11,7 @@ struct Inputs {
 	bool patched[4] = {};
 	float clock = 0.f, run = 0.f, reset = 0.f;
 	bool clockPatched = false; // the song keeps its own tempo when nothing is patched
+	uint8_t x = 0, y = 1;      // the sources that the logic centre compares: a track or an input
 };
 
 enum Channel { CH_PITCH, CH_GATE, CH_VEL, CH_MOD, CH_CC1, CH_CC2, CH_CC3, CH_CC4, kChannels };
@@ -33,6 +34,13 @@ struct LaneRow {
 	float level[kInstruments], pitch[kInstruments];
 	uint8_t trig[kInstruments];
 	bool gate[kInstruments];
+	struct Compared {
+		float note;
+		bool counts; // a track while it sounds, and an input always
+		uint8_t strikes, inst;
+	} compared[2]; // X and Y
+	uint8_t strikes[kResults];
+	bool on[kResults];
 };
 // Where the engine's news goes.
 struct Listener {
@@ -58,9 +66,9 @@ struct Schmitt {
 
 class Engine {
 public:
-	// An input that a command listens to, or none.
+	// A source that a command listens to, or none.
 	struct Listen {
-		int input = -1;
+		int source = -1;
 		bool inverted = false;
 		uint8_t written = 0; // the value of the command it turns, for INP
 	};
@@ -77,8 +85,19 @@ public:
 		int skip;       // a row that was just played by hand while recording, or -1
 		Listen hold, reverse; // HLD and REV
 		uint8_t back[kSteps]; // how often each HOP has hopped back
-		struct { bool on; uint8_t cmd, value, add; } rep[kColumns];
-		struct { uint8_t cmd, value; } last[kColumns];
+		struct { bool on; uint8_t cmd, value, add, source; } rep[kColumns]; // source: the first digit as it was written
+		struct { uint8_t cmd, value, source; } last[kColumns];
+	};
+	// What there is to read of a track, an input or a result.
+	struct Heard {
+		float note = kMiddleC;  // in semitones: the note that sounds, or the last one. Commands and gates go by it
+		float pitch = kMiddleC; // the same with slides, vibrato and modulators, as it is at the outputs
+		float level = 0.f;      // 0 to 1: a track's velocity while it sounds, or where an input stands in its range
+		bool on = false;        // it sounds, or it is high
+		bool isInput = false;
+		bool transposed = false; // the project's transposition is in it
+		uint8_t strikes = 0;     // counts the notes that were struck
+		bool counts() const { return on || isInput; }
 	};
 	struct ModState {
 		double t, rel; // ticks since the trigger, and since the release (-1 before it)
@@ -136,17 +155,37 @@ public:
 	const Track& track(int t) const { return tracks[t]; }
 	const Voice& voice(int i) const { return voices[i]; }
 	float out(int inst, int channel) const { return voices[inst].out[channel]; }
-	int takeRead(); // which inputs were read by a command since the last call, a bit each
+	int takeRead(); // which sources were read by a command since the last call, a bit each
+	// The logic centre: V/OCT, or volts, and gates.
+	float resultVolts(int result) const { return logic.volts[result]; }
+	float resultGate(int result) const { return logic.gate[result]; }
+	void hearAll(); // brings heardNow() up to date for every track and input
+	const Heard& heardNow(int source) const { return isTrack(source) ? heard[source] : isInput(source) ? inputs[source - SOURCE_A] : logic.result[resultOf(source)]; }
+	uint8_t resultStrikes(int result) const { return logic.strikes[result]; }
 
 private:
 	struct Row { // a step or table row with its commands worked out
 		uint8_t cmd[kColumns], value[kColumns];
 		int cut, touched;
-		Listen live[kColumns]; // the input that turns this column's command
+		Listen live[kColumns]; // the source that turns this column's command
 		float srcVel;  // from INP in the first column, or -1
 		int srcRandom; // from RND in the first column
 		int note, vel, inst;
 		int row, phrase;
+	};
+	// How far a track has got on its way to its next step.
+	struct Walk {
+		enum { LEAVE, MOVE, ARRIVE } at = LEAVE;
+		int moves = 0;
+		bool jumped = false;
+	};
+	struct Logic {
+		int from[2] = {-1, -1}; // the sources that X and Y are
+		Heard was[2];           // and what they were a moment ago
+		Heard result[kResults];
+		uint8_t strikes[kResults] = {};
+		int gap[kResults] = {}; // samples for which a gate that is struck again stays low
+		float volts[kResults] = {}, gate[kResults] = {};
 	};
 	struct Start {
 		PlayMode mode;
@@ -177,6 +216,10 @@ private:
 	Track tracks[kTracks];
 	Row pending[kTracks];
 	Voice voices[kInstruments];
+	Heard heard[kTracks], inputs[4];
+	uint8_t strikes[kTracks] = {};
+	Heard sources[kSources]; // as they were at the last look: this is what commands read
+	Logic logic;
 	uint8_t seenCc[kInstruments][kCcs][2];
 	int seenTempo = 120;
 
@@ -184,8 +227,7 @@ private:
 	double tickLength() const;
 	int ticksPerPulse() const;
 	double random();
-	float input01(int k);
-	float inputVolts(int k);
+	const Heard& read(int source);
 	bool isHigh(const Listen& l);
 	float amount(const Listen& l);
 	int scaled(int cmd, int written, float amount) const;
@@ -196,7 +238,9 @@ private:
 	void nextPhrase(Track& t, int row);
 	void advance(Track& t);
 	Row resolve(int off, Track* t);
-	void trackStep(int n);
+	static bool readsSong(const Listen& l) { return l.source >= 0 && !isInput(l.source); }
+	bool readsSong(const Track& t) const;
+	bool trackStep(int n, Walk& w, bool afterOthers);
 	void runRow(int n, Row& r);
 	int transposed(const Track& t, int note) const;
 	void trigger(Voice& v, int owner, int note, int vel, int slide);
@@ -208,6 +252,12 @@ private:
 	void startTable(Voice& v);
 	int tableRow(Voice& v);
 	void follow(Voice& v);
+	void hearTrack(int n);
+	void hearInput(int k);
+	void results(const Heard& x, const Heard& y, Heard* to) const;
+	void look();
+	void compare();
+	void outputResults();
 	void tick();
 	void transport();
 	void record();

@@ -254,10 +254,12 @@ const LaneRow* Screen::laneAt(int x) const { // twelve rows a step; the sixteen 
 }
 
 void Screen::trace(const View& view) {
-	for (int k = 0; k < 4; k++) {
+	for (int k = 0; k < kSources; k++) {
 		if (view.readCount[k] != readCount[k])
 			readAt[k] = t;
 		readCount[k] = view.readCount[k];
+	}
+	for (int k = 0; k < 4; k++) {
 		traces[k][traceCount[k] % kTrace] = view.in[k];
 		if (++traceCount[k] >= kTrace * 1000)
 			traceCount[k] -= kTrace * 900;
@@ -307,6 +309,10 @@ void Screen::draw(const Editor& editor, const View& view, double now) {
 	status();
 	setView(DISPLAY_ROWS);
 	instruments();
+	setView(DISPLAY_SOURCES);
+	sources();
+	setView(DISPLAY_LOGIC);
+	logic();
 	lastT = t;
 }
 
@@ -324,7 +330,7 @@ void Screen::input(int k) {
 			rect(x0 + i, zero, 2, 1, p.num);
 		return;
 	}
-	rect(0, 0, 11, H, t - readAt[k] < 130. ? p.inst[1] : p.ink); // it lights up when a command reads it
+	rect(0, 0, 11, H, t - readAt[SOURCE_A + k] < 130. ? p.inst[1] : p.ink); // it lights up when a command reads it
 	big(letter, 2, 6, p.bg);
 	rect(x0, zero, W, 1, p.dim);
 	int last = -1;
@@ -599,7 +605,7 @@ void Screen::commands(int off, int y, int r, int firstColumn, const StepShown* l
 		big(k ? commandName(k) : "---", x, y, c);
 		if (!k)
 			big("--", x + 28, y, p.faint);
-		else if (commandReadsInput(k)) { // the input it reads
+		else if (commandReadsSource(k)) { // the source it reads
 			rect(x + 26, y - 1, 8, 11, cut ? mix(p.bg, p.mid, .55) : p.mid);
 			small(hex1(value >> 4), x + 28, y + 1, p.bg);
 			big(hex1(value), x + 36, y, c);
@@ -1005,6 +1011,160 @@ void Screen::instruments() {
 		if (played) // the note that sounds, or the last one
 			small(noteName((uint8_t) clamp(nearest(kMiddleC + q.out[CH_PITCH] * 12.), 0, kNotes - 1)), NAMES, y0 + 15, sounds ? p.inst[i] : p.num);
 		hit(0, y0, OW, ROW, Hit::INSTRUMENT, i, 0);
+	}
+}
+
+// ---- The logic centre.
+
+Colour Screen::colourOf(int source, int inst) const { // a track has the colour of the instrument it plays
+	return isInput(source) ? p.ink : inst < kInstruments ? p.inst[inst] : p.mid;
+}
+
+// What X and Y are, and what they are at now.
+void Screen::sources() {
+	rect(0, 0, v.w, v.h, p.bg);
+	for (int i = 0; i < 2; i++) {
+		const int k = i ? ed->sourceY : ed->sourceX, x = i * 62;
+		const View::SourceView& q = st->sources[k];
+		const Colour c = colourOf(k, q.inst);
+		rect(x, 0, 11, v.h, q.on ? c : p.band);
+		big(i ? "Y" : "X", x + 2, 6, q.on ? p.bg : c);
+		small(isTrack(k) ? "TRACK " + std::to_string(k) : std::string("INPUT ") + "ABCD"[k - SOURCE_A], x + 14, 1, p.mid);
+		if (isInput(k))
+			small("V", small(decimals(st->in[k - SOURCE_A], 1), x + 14, 13, p.ink) + 1, 13, p.mid);
+		else if (q.inst < kInstruments)
+			small(noteName((uint8_t) clamp(nearest(q.note), 0, kNotes - 1)), x + 14, 13, q.on ? c : p.mid);
+	}
+}
+
+// The last sixteen steps of X and Y as lines, and under them when each result was high. Below stand their jacks, in the same order.
+void Screen::logic() {
+	enum { T = 84, TOP = 70, LINE = 16, SPAN = 192 };
+	static const char* const names[kResults] = {"AND", "OR", "XOR", "X>Y"};
+	const int W = v.w, X1 = W - 11, from[2] = {ed->sourceX, ed->sourceY};
+	const double all = st->playing ? 1. : .6;
+	rect(0, 0, W, v.h, p.bg);
+	rect(0, 0, W, TOP - 1, p.bg2);
+	for (int i = 0; i < kResults; i++)
+		rect(0, TOP + 1 + i * LINE, W, LINE - 1, p.bg2);
+	for (int a = laneCount % 48; a < SPAN; a += 48) { // the beats
+		const int x = T - 1 - a * T / SPAN;
+		if (x <= 0)
+			continue;
+		rect(x, 0, 1, TOP - 1, p.band);
+		for (int i = 0; i < kResults; i++)
+			rect(x, TOP + 1 + i * LINE, 1, LINE - 1, p.band);
+	}
+	auto at = [&](int x) -> const LaneRow* {
+		const int back = (T - 1 - x) * SPAN / T;
+		return x >= 0 && back < std::min<int>(laneCount, kLanes) ? &lanes[(laneCount - 1 - back) % kLanes] : nullptr;
+	};
+	double lo = 1e9, hi = -1e9;
+	for (int x = 0; x < T; x += 2)
+		if (const LaneRow* l = at(x))
+			for (const LaneRow::Compared& q : l->compared)
+				if (q.counts) {
+					lo = std::min<double>(lo, q.note);
+					hi = std::max<double>(hi, q.note);
+				}
+	if (hi >= lo) { // never closer than ten semitones, and it glides
+		const double mid = (lo + hi) / 2., half = std::max(5., (hi - lo) / 2.);
+		auto glide = [](double& is, double to) { is = std::fabs(to - is) < .02 ? to : is + (to - is) * .12; };
+		glide(lowest, mid - half);
+		glide(highest, mid + half);
+	}
+	auto height = [&](double note) { return (int) clamp(nearest(5. + (highest - note) / (highest - lowest) * (TOP - 13)), 1, TOP - 5); };
+	for (int x = 0; x < T; x++) {
+		const LaneRow *l = at(x), *before = at(x - 1);
+		if (!l)
+			continue;
+		const LaneRow::Compared* q = l->compared;
+		const Colour c[2] = {colourOf(from[0], q[0].inst), colourOf(from[1], q[1].inst)};
+		const int y[2] = {height(q[0].note), height(q[1].note)};
+		if (q[0].counts && q[1].counts && y[0] != y[1]) // between the lines the colour of the higher one
+			rect(x, std::min(y[0], y[1]) + 1, 1, std::abs(y[0] - y[1]), mix(p.bg2, c[q[0].note > q[1].note + .01f ? 0 : 1], .3 * all));
+		for (int i = 1; i >= 0; i--)
+			if (q[i].counts) {
+				const bool goesOn = before && before->compared[i].counts && before->compared[i].strikes == q[i].strikes;
+				rect(x, y[i], 1, 3, mix(p.bg2, c[i], (goesOn ? .8 : 1.) * all));
+			}
+		for (int i = 0; i < kResults; i++) {
+			if (!l->on[i])
+				continue;
+			const bool was = before && before->on[i], fresh = !was || before->strikes[i] != l->strikes[i];
+			if (!fresh || !was) // a gap of one pixel before the next one
+				rect(x, TOP + 5 + i * LINE, 1, 7, mix(p.bg2, p.mark, (fresh ? 1. : .62) * all));
+		}
+	}
+	if (const LaneRow* l = at(T - 1)) { // their letters ride on the lines
+		const LaneRow::Compared* q = l->compared;
+		const int y[2] = {height(q[0].note), height(q[1].note)};
+		double to[2];
+		for (int i = 0; i < 2; i++)
+			to[i] = clamp(y[i] - 4, 0, TOP - 12);
+		if (std::fabs(to[0] - to[1]) < 12.) {
+			const int up = q[0].note >= q[1].note ? 0 : 1;
+			to[up] = nearest(clamp((to[0] + to[1]) / 2., 6, TOP - 18) - 6.);
+			to[1 - up] = to[up] + 12.;
+		}
+		for (int i = 0; i < 2; i++) {
+			ride[i] = !riding || std::fabs(to[i] - ride[i]) < .6 ? to[i] : ride[i] + (to[i] - ride[i]) * .35;
+			const int r = nearest(ride[i]);
+			const Colour c = colourOf(from[i], q[i].inst), wire = mix(p.bg2, c, q[i].counts ? .8 : .35);
+			rect(T + 2, y[i] + 1, 8, 1, wire);
+			rect(T + 10, std::min(y[i] + 1, r + 5), 1, std::abs(y[i] + 1 - r - 5) + 1, wire);
+			rect(T + 10, r + 5, X1 - T - 10, 1, wire);
+			rect(X1, r, 11, 11, q[i].counts ? c : p.band);
+			big(i ? "Y" : "X", X1 + 2, r + 1, q[i].counts ? p.bg : mix(p.bg2, c, .75));
+		}
+		riding = true;
+	}
+	for (int i = 0; i < kResults; i++) { // the digit that a command calls it by
+		const int y = TOP + 1 + i * LINE, k = sourceOf(i);
+		const bool high = st->sources[k].on, read = t - readAt[k] < 130.;
+		if (high || read)
+			rect(X1, y, 11, LINE - 1, read ? p.inst[1] : p.mark);
+		big(hex1(k), X1 + 2, y + 3, high || read ? p.bg : p.mid);
+		small(names[i], T + 4, y + 4, high ? p.ink : p.mid);
+	}
+}
+
+void Lamps::update(const Editor& ed, const View& st, double now) {
+	const double dt = std::max(0., std::min(200., now - last));
+	const float slow = (float) std::exp(-dt / 90.), quick = (float) std::exp(-dt / 45.);
+	const Palette p = palette(0); // the colours of the jacks' rings, in every theme
+	const Colour warm = rgb(0xFFD9A8), amber = rgb(0xFFB03A), blue = rgb(0x58A6FF), red = rgb(0xFF5A36);
+	last = now;
+	bool hit[kSources];
+	for (int k = 0; k < kSources; k++) {
+		const View::SourceView& q = st.sources[k];
+		hit[k] = q.strikes != strikes[k] || (q.on && !on[k]);
+		strikes[k] = q.strikes;
+		on[k] = q.on;
+	}
+	for (int i = 0; i < DIALS * PLACES; i++) {
+		const int k = sourceAt(i % PLACES);
+		const View::SourceView& q = st.sources[k];
+		glow[i] = hit[k] ? 1.f : glow[i] * slow;
+		lamps[i].light = k == (i < PLACES ? ed.sourceX : ed.sourceY) ? .55f + .45f * std::max(q.on ? .7f : 0.f, glow[i]) : .34f * glow[i];
+		lamps[i].colour = isTrack(k) && q.inst < kInstruments ? p.inst[q.inst] : warm;
+	}
+	for (int r = 0; r < kResults; r++) {
+		const View::SourceView& q = st.sources[sourceOf(r)];
+		const bool struck = hit[sourceOf(r)];
+		float &volts = glow[VOLTS + r], &gate = glow[GATES + r];
+		const float apart = (q.pitch - kMiddleC) / 12.f;
+		if (r == RESULT_DIFF) // how far apart, and which way
+			volts += ((float) clamp(std::fabs(apart) * 1.2, 0., 1.) - volts) * .3f;
+		else if (r == RESULT_HELD)
+			volts = struck ? 1.f : volts * slow;
+		else
+			volts = std::max(q.level, volts * slow);
+		gate = struck ? 1.f : q.on ? std::max(.75f, gate * slow) : gate * quick;
+		lamps[VOLTS + r].light = volts;
+		lamps[VOLTS + r].colour = r == RESULT_DIFF && apart < 0.f ? blue : amber;
+		lamps[GATES + r].light = gate;
+		lamps[GATES + r].colour = red;
 	}
 }
 

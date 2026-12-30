@@ -550,12 +550,13 @@ void Editor::unfresh() {
 	fresh = false;
 }
 
-void Editor::fit(int off) { // a command's value, to what the command takes
+// A command's value, to what the command takes. `was` is the command that the value was written for, if that is known.
+void Editor::fit(int off, int was) {
 	const int c = at(off), v = at(off + 1);
 	if (!c)
 		set(off + 1, 0);
-	else if (commandReadsInput(c)) {
-		if (v < 0xa0 || v > 0xdf)
+	else if (commandReadsSource(c)) {
+		if (was >= 0 && !commandReadsSource(was) && !isInput(v >> 4))
 			set(off + 1, 0xa0);
 		else if ((v & 15) > commandDigitMax(c))
 			set(off + 1, v & 0xf0);
@@ -567,7 +568,7 @@ void Editor::fit(int off) { // a command's value, to what the command takes
 void Editor::insertCommand(int off) {
 	set(off, last[CMD]);
 	set(off + 1, last[VALUE]);
-	fit(off);
+	fit(off, lastOf);
 }
 
 void Editor::edit() {
@@ -630,15 +631,17 @@ void Editor::edit() {
 			if (!v)
 				insertCommand(c.off);
 			else {
-				last[CMD] = v;
+				last[CMD] = lastOf = v;
 				last[VALUE] = at(c.off + 1);
 			}
 			break;
 		case VALUE:
 			if (!at(c.off - 1))
 				insertCommand(c.off - 1);
-			else
+			else {
 				last[VALUE] = v;
+				lastOf = at(c.off - 1);
+			}
 			break;
 		case CHAIN:
 		case PHRASE:
@@ -681,8 +684,9 @@ void Editor::change(int dx, int dy) {
 			if (dy)
 				return startPick(c.off, v ? v : last[CMD]);
 			set(c.off, (std::max(v, 0) - 1 + dx + kCommands - 1) % (kCommands - 1) + 1);
-			fit(c.off);
-			last[CMD] = at(c.off);
+			fit(c.off, v);
+			last[CMD] = lastOf = at(c.off);
+			last[VALUE] = at(c.off + 1);
 			return;
 		case TSP: return set(c.off, clamp(s8((uint8_t) v) + dx + dy * 12, -128, 127) & 255);
 		case TICKS:
@@ -700,12 +704,14 @@ void Editor::change(int dx, int dy) {
 			const int cmd = at(c.off - 1);
 			if (!cmd)
 				return;
-			if (commandReadsInput(cmd)) {
-				set(c.off, clamp((v >> 4) + dy, 10, 13) << 4 | clamp((v & 15) + dx, 0, (int) commandDigitMax(cmd)));
+			if (commandReadsSource(cmd)) {
+				set(c.off, clamp((v >> 4) + dy, 0, kSources - 1) << 4 | clamp((v & 15) + dx, 0, (int) commandDigitMax(cmd)));
 				last[VALUE] = at(c.off);
+				lastOf = cmd;
 				return;
 			}
 			max = commandMax(cmd);
+			lastOf = cmd;
 			break;
 		}
 		case INST: max = kInstruments - 1; break;
@@ -804,7 +810,7 @@ void Editor::cut() {
 			return;
 		case CMD:
 			if (v) {
-				last[CMD] = v;
+				last[CMD] = lastOf = v;
 				last[VALUE] = at(c.off + 1);
 			}
 			break;
@@ -828,7 +834,7 @@ void Editor::clear(const Cell& c) {
 		case VALUE:
 			if (selecting)
 				set(c.off - 1, 0);
-			set(c.off, commandReadsInput(at(c.off - 1)) ? 0xa0 : 0);
+			set(c.off, commandReadsSource(at(c.off - 1)) ? 0xa0 : 0);
 			break;
 		case TSP: set(c.off, 0); break;
 		default: set(c.off, kNone); break;
@@ -900,12 +906,14 @@ void Editor::paste() { // onto columns of the same kind: from the cursor on, or 
 	if (from >= w)
 		return;
 	for (int r = 0; r < (int) clipboard.size() && top + r < rows(); r++) {
+		const Cell alone = cell(top + r, from + n - 1); // a command that comes without its value
+		const int was = alone.kind == CMD ? at(alone.off) : -1;
 		for (int k = 0; k < n; k++)
 			set(cell(top + r, from + k).off, clipboard[r][k].value);
 		for (int k = 0; k < n; k++) {
 			const Cell c = cell(top + r, from + k);
 			if (c.kind == CMD || c.kind == VALUE)
-				fit(c.kind == CMD ? c.off : c.off - 1);
+				fit(c.kind == CMD ? c.off : c.off - 1, k == n - 1 ? was : -1);
 		}
 	}
 	follow();
@@ -924,7 +932,7 @@ void Editor::shift(int dx, int dy) {
 					set(c.off, clamp(s8((uint8_t) v) + dx, -128, 127) & 255);
 				else if (c.kind == VALUE) {
 					const int cmd = at(c.off - 1);
-					if (cmd && commandReadsInput(cmd))
+					if (cmd && commandReadsSource(cmd))
 						set(c.off, (v & 0xf0) | clamp((v & 15) + dx, 0, (int) commandDigitMax(cmd)));
 					else if (cmd)
 						set(c.off, clamp(v + dx, 0, (int) commandMax(cmd)));
@@ -965,7 +973,7 @@ void Editor::interpolate() {
 	if (first.kind == CMD || (first.kind != VALUE && first.kind != TSP && (from >= kOff || to >= kOff)))
 		return;
 	const int cmd = first.kind == VALUE ? at(first.off - 1) : 0;
-	if (first.kind == VALUE && (!cmd || commandReadsInput(cmd)))
+	if (first.kind == VALUE && (!cmd || commandReadsSource(cmd)))
 		return;
 	for (int r = b.r0; r <= b.r1; r++) {
 		const Cell c = cell(r, b.c0);
@@ -1092,6 +1100,7 @@ void Editor::toggleArm() { // a whole recording is one edit
 void Editor::startPick(int off, int cmd) {
 	picking = true;
 	pickOff = off;
+	pickWas = at(off);
 	pickX = 0;
 	pickY = 1;
 	const std::string name = commandName(cmd);
@@ -1112,8 +1121,8 @@ void Editor::movePick(int dx, int dy) {
 void Editor::endPick() {
 	picking = false;
 	set(pickOff, commandByName(kPick[pickX][pickY]));
-	fit(pickOff);
-	last[CMD] = at(pickOff);
+	fit(pickOff, pickWas);
+	last[CMD] = lastOf = at(pickOff);
 	last[VALUE] = at(pickOff + 1);
 }
 
@@ -1145,25 +1154,56 @@ std::string Editor::fieldText(const Field& f) const {
 	}
 }
 
+// A source as a note or an amount.
+std::string Editor::sourceName(int source) const {
+	if (isTrack(source))
+		return format("track %d", source);
+	if (isInput(source))
+		return format("input %c", "ABCD"[source - SOURCE_A]);
+	const std::string a = sourceName(sourceX), b = sourceName(sourceY);
+	switch (resultOf(source)) {
+		case RESULT_MIN: return "the lower of " + a + " and " + b;
+		case RESULT_MAX: return "the higher of " + a + " and " + b;
+		case RESULT_DIFF: return a + " minus " + b;
+		default: return a + ", held by " + b;
+	}
+}
+
+// And as a gate.
+std::string Editor::sourceIs(int source, bool inverted, const char* when, const char* unless) const {
+	const std::string one = std::string(when) + " " + sourceName(source);
+	if (isTrack(source))
+		return one + (inverted ? " is silent" : " plays");
+	if (isInput(source))
+		return one + (inverted ? " is low" : " is high");
+	auto on = [this](int k) { return sourceName(k) + (isTrack(k) ? " plays" : " is high"); };
+	const std::string a = sourceName(sourceX), b = sourceName(sourceY), all = std::string(inverted ? unless : when) + " ";
+	switch (resultOf(source)) {
+		case RESULT_MIN: return all + (isTrack(sourceX) && isTrack(sourceY) ? a + " and " + b + " both play" : on(sourceX) + " and " + on(sourceY));
+		case RESULT_MAX: return all + (isTrack(sourceX) == isTrack(sourceY) ? a + " or " + on(sourceY) : on(sourceX) + " or " + on(sourceY));
+		case RESULT_DIFF: return all + "only one of " + a + " and " + b + (isTrack(sourceX) && isTrack(sourceY) ? " plays" : " is high");
+		default: return all + a + " is higher than " + b;
+	}
+}
+
 // What a command does with its value.
 std::string Editor::describe(int cmd, int v) const {
 	const int x = v >> 4, y = v & 15;
-	const char in = "ABCD"[(x - 10) & 3];
-	const char *high = y ? "low" : "high", *name = commandName(cmd);
+	const char* name = commandName(cmd);
 	const bool inTable = screen == SCREEN_TABLE;
 	switch (cmd) {
 		case CMD_ARP: return v ? format("Arpeggio +%d +%d", x, y) : "Arpeggio off";
 		case CMD_CHA: return format("Chance %d%%", (int) std::floor(v / 2.55 + .5));
 		case CMD_DEL: return "Delay " + counted(v, "tick");
 		case CMD_GRV: return format("Groove %02X", v);
-		case CMD_HLD: return format("Repeat this step while input %c is %s", in, high);
+		case CMD_HLD: return "Repeat this step " + sourceIs(x, y, "while", "until");
 		case CMD_HOP:
 			if (inTable)
 				return format("Hop to row %X", y) + (x ? ", " + counted(x, "time") : "");
 			if (v == 255)
 				return "Stop the track";
 			return x ? format("Hop back to row %X, ", y) + counted(x, "time") : format("Hop to row %X of the next phrase", y);
-		case CMD_IFH: return format("Play if input %c is %s", in, high);
+		case CMD_IFH: return "Play " + sourceIs(x, y, "if", "unless");
 		case CMD_INP: {
 			const int column = cursor().col - (inTable ? 2 : 3);
 			std::string of = "velocity";
@@ -1171,15 +1211,15 @@ std::string Editor::describe(int cmd, int v) const {
 				const int off = cell(cursor().row, cursor().col - column % 2).off - 2;
 				of = at(off) ? format("%s %02X", commandName(at(off)), at(off + 1)) : "of nothing: no command on the left";
 			}
-			return format("Input %c sets how much ", in) + of + (y ? ", inverted" : "");
+			return sourceName(x) + " sets how much " + of + (y ? ", inverted" : "");
 		}
 		case CMD_INS: return format("Instrument %X", v) + instName(v % kInstruments);
-		case CMD_JMP: return format("Jump to the row input %c points at", in) + (y ? format(", of %d", y) : "");
+		case CMD_JMP: return "Jump to the row " + sourceName(x) + " points at" + (y ? format(", of %d", y) : "");
 		case CMD_KIL: return v ? "Kill after " + counted(v, "tick") : "Kill";
-		case CMD_NTE: return format("Note from input %c, ", in) + (y ? "over " + counted(y, "octave") : "V/OCT");
+		case CMD_NTE: return "Note from " + sourceName(x) + (y ? ", over " + counted(y, "octave") : isInput(x) ? ", V/OCT" : "");
 		case CMD_REP: return v ? format("Repeat, adding %02X each step", v) : "Repeat off";
 		case CMD_RET: return y ? "Retrigger every " + counted(y, "tick") + (x && x != 8 ? format(", velocity %+d", x < 8 ? -x * 8 : (x - 8) * 8) : "") : "Retrigger off";
-		case CMD_REV: return format("Play backwards while input %c is %s", in, high);
+		case CMD_REV: return "Play backwards " + sourceIs(x, y, "while", "unless");
 		case CMD_RND: return format("Random, up to +%X and +%X", x, y);
 		case CMD_SLD: return "Slide over " + counted(v, "tick");
 		case CMD_TBL: return format("Table %02X", v);
@@ -1201,9 +1241,9 @@ static std::string inGeneral(const std::string& name) {
 		{"TSP", "Transpose the track"}, {"CHA", "Chance that what is to the left plays"}, {"DEL", "Delay the step by xx ticks"}, {"KIL", "Kill the note after xx ticks"},
 		{"RET", "Retrigger every y ticks, velocity by x"}, {"REP", "Repeat the last command, adding xx"}, {"RND", "Randomise the value on the left"},
 		{"INS", "Instrument for this note"}, {"VEL", "Velocity"}, {"MOD", "Mod"}, {"HOP", "Hop to row y of the next phrase"}, {"GRV", "Groove for this track"},
-		{"TBL", "Run a table"}, {"TMP", "Tempo"}, {"NTE", "Note from an input"}, {"INP", "An input sets how much of the command on the left"},
-		{"IFH", "Play only if an input is high"}, {"JMP", "Jump to the row an input points at"}, {"HLD", "Repeat this step while an input is high"},
-		{"REV", "Play backwards while an input is high"}};
+		{"TBL", "Run a table"}, {"TMP", "Tempo"}, {"NTE", "Note from an input, a track or logic"}, {"INP", "An input, a track or logic sets how much of the command on the left"},
+		{"IFH", "Play only if an input, a track or logic is high"}, {"JMP", "Jump to the row an input, a track or logic points at"}, {"HLD", "Repeat this step while an input, a track or logic is high"},
+		{"REV", "Play backwards while an input, a track or logic is high"}};
 	for (const auto& l : lines)
 		if (name == l[0])
 			return l[1];

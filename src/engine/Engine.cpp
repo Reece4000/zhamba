@@ -15,7 +15,7 @@ static T clamp(T v, T lo, T hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int roundInt(double v) { return (int) std::floor(v + .5); }
 static Engine::Listen listen(int value, int written = 0) {
 	Engine::Listen l;
-	l.input = ((value >> 4) - 10) & 3;
+	l.source = value >> 4 & 15;
 	l.inverted = value & 1;
 	l.written = (uint8_t) written;
 	return l;
@@ -87,20 +87,143 @@ double Engine::random() {
 	return seed / 4294967296.;
 }
 
-float Engine::input01(int k) {
-	reads |= 1 << k;
-	return clamp(b()[Song::proj(PROJ_RANGE + k)] ? (in.in[k] + 5.f) / 10.f : in.in[k] / 10.f, 0.f, 1.f);
-}
-float Engine::inputVolts(int k) {
-	reads |= 1 << k;
-	return in.in[k];
+// ---- The sources.
+
+const Engine::Heard& Engine::read(int source) {
+	reads |= 1 << source;
+	return sources[source];
 }
 
-bool Engine::isHigh(const Listen& l) { return l.input >= 0 && (inputVolts(l.input) >= 1.f) != l.inverted; }
+bool Engine::isHigh(const Listen& l) { return l.source >= 0 && read(l.source).on != l.inverted; }
 
 float Engine::amount(const Listen& l) {
-	const float a = input01(l.input);
+	const float a = read(l.source).level;
 	return l.inverted ? 1.f - a : a;
+}
+
+// A track sounds while the gate of the note it played last is up. Then it is silent, as it is when it is muted or when another
+// track has taken its instrument, and what stays is the note.
+void Engine::hearTrack(int n) {
+	Heard& h = heard[n];
+	const int inst = tracks[n].inst;
+	const Voice* v = inst < kInstruments && voices[inst].owner == n ? &voices[inst] : nullptr;
+	h.on = v && v->gate;
+	h.level = h.on ? clamp(v->vel / 127.f * v->velMul, 0.f, 1.f) : 0.f;
+	h.strikes = strikes[n];
+	h.transposed = true;
+	if (v) {
+		h.note = v->base + v->tableTsp + v->tableCmdTsp + (v->arpStep == 1 ? v->arpX : v->arpStep == 2 ? v->arpY : 0);
+		h.pitch = kMiddleC + v->out[CH_PITCH] * 12.f;
+	}
+}
+
+void Engine::hearInput(int k) {
+	Heard& h = inputs[k];
+	h.isInput = true;
+	h.on = in.in[k] >= 1.f;
+	h.note = h.pitch = kMiddleC + in.in[k] * 12.f;
+	h.level = clamp(b()[Song::proj(PROJ_RANGE + k)] ? (in.in[k] + 5.f) / 10.f : in.in[k] / 10.f, 0.f, 1.f);
+}
+
+static bool struck(const Engine::Heard& now, const Engine::Heard& was) { return now.on && (!was.on || now.strikes != was.strikes); }
+
+// What X and Y come to, from what they were at the end of the last tick and what they are now. It changes nothing, so that it
+// doesn't matter how often anybody asks.
+void Engine::results(const Heard& x, const Heard& y, Heard* to) const {
+	for (int i = 0; i < kResults; i++)
+		to[i] = logic.result[i];
+	Heard &lower = to[RESULT_MIN], &higher = to[RESULT_MAX], &apart = to[RESULT_DIFF], &held = to[RESULT_HELD];
+	const bool both = x.counts() && y.counts();
+	if (x.counts() || y.counts()) { // a silent track is neither the lower nor the higher one
+		lower = both ? (x.note <= y.note ? x : y) : x.counts() ? x : y;
+		higher = both ? (x.note >= y.note ? x : y) : x.counts() ? x : y;
+		if (both) {
+			lower.pitch = std::min(x.pitch, y.pitch);
+			higher.pitch = std::max(x.pitch, y.pitch);
+			lower.level = std::min(x.level, y.level);
+			higher.level = std::max(x.level, y.level);
+		}
+	}
+	else
+		lower.level = higher.level = 0.f;
+	apart.note = kMiddleC + (x.note - y.note);
+	apart.pitch = kMiddleC + (x.pitch - y.pitch);
+	apart.level = std::fabs(x.level - y.level);
+	if (struck(y, logic.was[1])) {
+		held = x;
+		held.pitch = x.note;
+	}
+	lower.on = x.on && y.on;
+	higher.on = x.on || y.on;
+	apart.on = x.on != y.on;
+	// a comparison with a track in it lasts as long as a track sounds
+	held.on = x.note > y.note + .01f && ((x.isInput && y.isInput) || (!x.isInput && x.on) || (!y.isInput && y.on));
+	for (int i = 0; i < kResults; i++)
+		to[i].isInput = false;
+	apart.transposed = false;
+}
+
+void Engine::hearAll() {
+	for (int n = 0; n < kTracks; n++)
+		hearTrack(n);
+	for (int k = 0; k < 4; k++)
+		hearInput(k);
+}
+
+// Takes a picture of all the sources. Whoever reads them afterwards reads the same, whatever happens meanwhile.
+void Engine::look() {
+	hearAll();
+	for (int k = 0; k < kSources; k++)
+		if (isTrack(k) || isInput(k))
+			sources[k] = heardNow(k);
+	Heard r[kResults];
+	results(sources[in.x], sources[in.y], r);
+	for (int i = 0; i < kResults; i++)
+		sources[sourceOf(i)] = r[i];
+}
+
+// The logic centre moves on: after every tick, and for every sample between them.
+void Engine::compare() {
+	const int from[2] = {in.x, in.y};
+	Heard now[2];
+	for (int i = 0; i < 2; i++) {
+		if (isTrack(from[i]))
+			hearTrack(from[i]);
+		else
+			hearInput(from[i] - SOURCE_A);
+		now[i] = heardNow(from[i]);
+		if (logic.from[i] >= 0 && logic.from[i] != from[i]) // to turn a knob is not to strike a note
+			logic.was[i] = now[i];
+		logic.from[i] = from[i];
+	}
+	const bool x = struck(now[0], logic.was[0]), y = struck(now[1], logic.was[1]);
+	Heard r[kResults];
+	results(now[0], now[1], r);
+	for (int i = 0; i < kResults; i++) {
+		const bool was = logic.result[i].on;
+		if (r[i].on && (!was || (i == RESULT_HELD ? y : x || y))) {
+			logic.strikes[i]++;
+			if (logic.gate[i] > 0.f)
+				logic.gap[i] = std::max(1, roundInt(sampleRate * .001));
+		}
+		r[i].strikes = logic.strikes[i];
+		logic.result[i] = r[i];
+	}
+	logic.was[0] = now[0];
+	logic.was[1] = now[1];
+}
+
+void Engine::outputResults() {
+	compare();
+	for (int i = 0; i < kResults; i++) {
+		const Heard& r = logic.result[i];
+		// while one of its tracks is silent MIN waits, so that a voice patched to MIN and AND fades out on its own note
+		if (i != RESULT_MIN || (logic.was[0].counts() && logic.was[1].counts()))
+			logic.volts[i] = clamp((r.pitch - kMiddleC) / 12.f, -10.f, 10.f);
+		logic.gate[i] = r.on && !logic.gap[i] ? 10.f : 0.f;
+		if (logic.gap[i])
+			logic.gap[i]--;
+	}
 }
 
 // How much of a command is left when an input gives it an amount: none of it at 0, what is written at 1.
@@ -108,7 +231,7 @@ float Engine::amount(const Listen& l) {
 int Engine::scaled(int cmd, int w, float a) const {
 	const int x = w >> 4, y = w & 15;
 	auto of = [a](int n) { return roundInt((double) n * a); };
-	if (commandReadsInput(cmd))
+	if (commandReadsSource(cmd))
 		return w;
 	switch (cmd) {
 		case CMD_ARP:
@@ -168,6 +291,14 @@ void Engine::resetTracks() {
 			t.phrase = start.phrase;
 	}
 	songTicks = 0;
+	// the song begins as if nothing had sounded, so that it is the same every time
+	for (Heard& h : heard)
+		h = Heard();
+	for (Heard& r : logic.result) {
+		const bool on = r.on;
+		r = Heard();
+		r.on = on;
+	}
 }
 
 void Engine::play(PlayMode m, int track, int songRow, int chain, int phraseNo) {
@@ -334,8 +465,10 @@ Engine::Row Engine::resolve(int off, Track* t) {
 	Row r = Row();
 	r.srcVel = -1.f;
 	r.note = r.vel = r.inst = kNone;
+	int source[kColumns];
 	for (int j = 0; j < kColumns; j++) {
 		int cmd = b()[off + j * 2], value = b()[off + j * 2 + 1];
+		source[j] = value >> 4;
 		if (t) {
 			auto& rep = t->rep[j];
 			auto& last = t->last[j];
@@ -343,6 +476,7 @@ Engine::Row Engine::resolve(int off, Track* t) {
 				rep.on = value && last.cmd;
 				rep.cmd = last.cmd;
 				rep.value = last.value;
+				rep.source = last.source;
 				rep.add = (uint8_t) value;
 				cmd = CMD_NONE;
 			}
@@ -350,6 +484,7 @@ Engine::Row Engine::resolve(int off, Track* t) {
 				rep.on = false;
 				last.cmd = (uint8_t) cmd;
 				last.value = (uint8_t) value;
+				last.source = (uint8_t) source[j];
 			}
 			if (!cmd && rep.on) {
 				rep.value = (uint8_t) (rep.value + rep.add);
@@ -358,6 +493,8 @@ Engine::Row Engine::resolve(int off, Track* t) {
 				r.touched |= 1 << j;
 				last.cmd = (uint8_t) cmd;
 				last.value = (uint8_t) value;
+				last.source = rep.source;
+				source[j] = rep.source;
 			}
 		}
 		r.cmd[j] = (uint8_t) cmd;
@@ -381,7 +518,7 @@ Engine::Row Engine::resolve(int off, Track* t) {
 			}
 		}
 		else if (r.cmd[j] == CMD_INP) {
-			const Listen l = listen(r.value[j], j ? r.value[j - 1] : 0);
+			const Listen l = listen(amongItsKind(source[j], r.value[j]), j ? r.value[j - 1] : 0);
 			const float a = amount(l);
 			if (!j) {
 				r.srcVel = a;
@@ -397,6 +534,9 @@ Engine::Row Engine::resolve(int off, Track* t) {
 			}
 		}
 	}
+	for (int j = 0; j < kColumns; j++)
+		if (commandReadsSource(r.cmd[j]))
+			r.value[j] = amongItsKind(source[j], r.value[j]);
 	// then the two that decide whether what stands to their left happens
 	for (int j = 0; j < kColumns; j++) {
 		if (r.cmd[j] == CMD_CHA) {
@@ -411,23 +551,56 @@ Engine::Row Engine::resolve(int off, Track* t) {
 	return r;
 }
 
-void Engine::trackStep(int n) {
-	Track& t = tracks[n];
-	if (t.fresh)
-		t.fresh = false;
-	else if (!isHigh(t.hold))
-		advance(t);
+// Whether the row that a track has come to reads another track or a result.
+bool Engine::readsSong(const Track& t) const {
+	const uint8_t* c = b() + Song::step(t.phrase, t.row) + 3;
+	for (int j = 0; j < kColumns; j++) {
+		int cmd = c[j * 2], source = c[j * 2 + 1] >> 4;
+		if (cmd == CMD_REP) {
+			cmd = t.last[j].cmd;
+			source = t.last[j].source;
+		}
+		else if (!cmd && t.rep[j].on) {
+			cmd = t.rep[j].cmd;
+			source = t.rep[j].source;
+		}
+		if (commandReadsSource(cmd) && !isInput(source))
+			return true;
+	}
+	return false;
+}
 
+// Brings a track to its next step and plays it. A step that has to read a track or a result waits until the others have played:
+// then this returns false, and goes on from there when it is called again after them.
+bool Engine::trackStep(int n, Walk& w, bool afterOthers) {
+	Track& t = tracks[n];
+	if (w.at == Walk::LEAVE) {
+		if (t.fresh) {
+			t.fresh = false;
+			w.at = Walk::ARRIVE;
+		}
+		else {
+			if (!afterOthers && readsSong(t.hold))
+				return false;
+			w.at = isHigh(t.hold) ? Walk::ARRIVE : Walk::MOVE;
+		}
+	}
 	// HOP, JMP and a groove's 00 move on without taking time, but not for ever.
-	int moves = 0;
-	bool jumped = false;
 	for (;;) {
+		if (w.at == Walk::MOVE) {
+			if (!afterOthers && readsSong(t.reverse))
+				return false;
+			advance(t);
+			w.at = Walk::ARRIVE;
+		}
 		t.hold = Listen();
 		if (t.phrase >= kPhrases) {
 			const int ticks = b()[Song::groove(t.groove, t.row % song->grooveLength(t.groove))];
 			t.wait = ticks && ticks != kNone ? ticks : 6;
-			return;
+			return true;
 		}
+		if (!afterOthers && readsSong(t))
+			return false;
 		const int off = Song::step(t.phrase, t.row);
 		Row r = resolve(off + 3, &t);
 		bool moved = false;
@@ -439,11 +612,11 @@ void Engine::trackStep(int n) {
 						t.on = false;
 						if (t.inst < kInstruments && voices[t.inst].owner == n)
 							gateOff(voices[t.inst]);
-						return;
+						return true;
 					}
-					if (moves >= 32)
+					if (w.moves >= 32)
 						break;
-					moves++;
+					w.moves++;
 					if (!x) {
 						nextPhrase(t, y);
 						moved = true;
@@ -457,9 +630,9 @@ void Engine::trackStep(int n) {
 						t.back[t.row] = 0;
 					break;
 				case CMD_JMP:
-					if (!jumped) {
-						jumped = true;
-						const int to = std::min<int>(kSteps - 1, (int) (input01(listen(r.value[j]).input) * (y ? y : kSteps)));
+					if (!w.jumped) {
+						w.jumped = true;
+						const int to = std::min<int>(kSteps - 1, (int) (read(x).level * (y ? y : kSteps)));
 						moved = to != t.row;
 						t.row = to;
 					}
@@ -472,9 +645,9 @@ void Engine::trackStep(int n) {
 		if (moved)
 			continue;
 		const int ticks = b()[Song::groove(t.groove, t.row % song->grooveLength(t.groove))];
-		if (!ticks && moves < 32) {
-			moves++;
-			advance(t);
+		if (!ticks && w.moves < 32) {
+			w.moves++;
+			w.at = Walk::MOVE;
 			continue;
 		}
 		t.wait = ticks && ticks != kNone ? ticks : 6;
@@ -494,7 +667,7 @@ void Engine::trackStep(int n) {
 			pending[n] = r;
 		else
 			runRow(n, r);
-		return;
+		return true;
 	}
 }
 
@@ -525,9 +698,12 @@ void Engine::runRow(int n, Row& r) {
 				show.inst = (uint8_t) inst;
 				break;
 			case CMD_NTE: {
-				const int k = listen(value).input;
-				const float want = y ? (note < kNotes ? note : t.note) + input01(k) * y * 12.f : kMiddleC + inputVolts(k) * 12.f;
-				note = clamp<int>(song->quantize(clamp(want, -200.f, 400.f)), 0, kNotes - 1);
+				const Heard& from = read(value >> 4);
+				const float want = clamp(y ? (note < kNotes ? note : t.note) + from.level * y * 12.f : from.note, -200.f, 400.f);
+				if (!y && from.transposed) // a note that sounds is in the scale and the key already: the project mustn't move it twice
+					note = clamp<int>(roundInt(want) - s8(b()[Song::proj(PROJ_TRANSPOSE)]), 0, kNotes - 1);
+				else
+					note = clamp<int>(song->quantize(want), 0, kNotes - 1);
 				trig = true;
 				r.touched |= 8;
 				break;
@@ -627,6 +803,8 @@ void Engine::fire(Voice& v) {
 		v.gap = std::max(1, roundInt(sampleRate * .001));
 	v.gate = true;
 	v.trig++;
+	if (v.owner >= 0)
+		strikes[v.owner]++;
 	for (ModState& s : v.mod) {
 		s.t = 0.;
 		s.rel = -1.;
@@ -686,11 +864,11 @@ void Engine::exec(Voice& v, int cmd, int value, bool own, const Listen& live) {
 	}
 }
 
-// An input goes on turning ARP, VIB and RET while the note sounds.
+// A source goes on turning ARP, VIB and RET while the note sounds.
 void Engine::follow(Voice& v) {
 	static const int cmds[3] = {CMD_ARP, CMD_VIB, CMD_RET};
 	for (int k = 0; k < 3; k++) {
-		if (v.live[k].input < 0)
+		if (v.live[k].source < 0)
 			continue;
 		const int value = scaled(cmds[k], v.live[k].written, amount(v.live[k]));
 		if (k == 0) {
@@ -738,7 +916,7 @@ int Engine::tableRow(Voice& v) {
 				case CMD_JMP:
 					if (!jumped) {
 						jumped = true;
-						const int to = std::min<int>(kSteps - 1, (int) (input01(listen(r.value[j]).input) * (y ? y : kSteps)));
+						const int to = std::min<int>(kSteps - 1, (int) (read(x).level * (y ? y : kSteps)));
 						moved = to != v.tableRow;
 						v.tableRow = to;
 					}
@@ -771,9 +949,8 @@ int Engine::tableRow(Voice& v) {
 					v.slideLen = value;
 					break;
 				case CMD_NTE: {
-					const int k = listen(value).input;
-					const float want = y ? v.root + input01(k) * y * 12.f : kMiddleC + inputVolts(k) * 12.f;
-					pitchTo(v, (float) song->quantize(clamp(want, -200.f, 400.f)), 0);
+					const Heard& from = read(value >> 4);
+					pitchTo(v, (float) song->quantize(clamp(y ? v.root + from.level * y * 12.f : from.note, -200.f, 400.f)), 0);
 					break;
 				}
 				default: exec(v, r.cmd[j], value, true, r.live[j]);
@@ -783,7 +960,10 @@ int Engine::tableRow(Voice& v) {
 	}
 }
 
+// In a tick everything has its turn, and nothing depends on which track or instrument comes first: what a command reads was
+// there before its turn began.
 void Engine::tick() {
+	look();
 	for (Voice& v : voices) {
 		if (v.gate)
 			follow(v);
@@ -800,20 +980,42 @@ void Engine::tick() {
 		}
 	}
 	if (playing) {
+		Walk walks[kTracks];
+		bool waits[kTracks] = {}, any = false;
 		for (int n = 0; n < kTracks; n++) {
 			Track& t = tracks[n];
 			if (!t.on)
 				continue;
 			if (t.wait <= 0) {
 				t.delay = 0;
-				trackStep(n);
+				waits[n] = !trackStep(n, walks[n], false);
 			}
-			else if (t.delay && !--t.delay)
-				runRow(n, pending[n]);
-			t.wait--;
+			else if (t.delay && !--t.delay) {
+				for (int j = 0; j < kColumns; j++) // the other commands that read have read already
+					waits[n] = waits[n] || (pending[n].cmd[j] == CMD_NTE && !isInput(pending[n].value[j] >> 4));
+				if (!waits[n])
+					runRow(n, pending[n]);
+			}
+			any = any || waits[n];
+			if (!waits[n])
+				t.wait--;
+		}
+		if (any) { // now the steps that read a track or a result: they hear what the others have just played
+			look();
+			for (int n = 0; n < kTracks; n++) {
+				if (!waits[n])
+					continue;
+				Track& t = tracks[n];
+				if (t.wait <= 0)
+					trackStep(n, walks[n], true);
+				else
+					runRow(n, pending[n]);
+				t.wait--;
+			}
 		}
 		songTicks++;
 	}
+	look();
 	for (Voice& v : voices) {
 		if (v.table < 0 || !v.gate)
 			continue;
@@ -824,6 +1026,9 @@ void Engine::tick() {
 		}
 		v.tableWait--;
 	}
+	for (int n = 0; n < kTracks; n++) // another hand may take the instrument before the next tick
+		hearTrack(n);
+	compare();
 }
 
 // ---- By hand.
@@ -897,10 +1102,15 @@ void Engine::record() {
 	}
 	if (phraseNo >= kPhrases)
 		return;
-	const int k = j[PROJ_REC_PITCH] & 3, octaves = j[PROJ_REC_RANGE];
-	const float want = kMiddleC + (octaves ? input01(k) * octaves : inputVolts(k)) * 12.f;
+	const int octaves = j[PROJ_REC_RANGE];
+	hearAll();
+	const Heard& pitch = inputs[j[PROJ_REC_PITCH] & 3];
+	const float want = octaves ? kMiddleC + pitch.level * octaves * 12.f : pitch.note;
+	reads |= 1 << (SOURCE_A + (j[PROJ_REC_PITCH] & 3));
+	if (j[PROJ_REC_VEL] != kNone)
+		reads |= 1 << (SOURCE_A + (j[PROJ_REC_VEL] & 3));
 	const int note = clamp<int>(song->quantize(clamp(want, -200.f, 400.f)), 0, kNotes - 1);
-	const int vel = j[PROJ_REC_VEL] == kNone ? 100 : roundInt(input01(j[PROJ_REC_VEL] & 3) * 127.);
+	const int vel = j[PROJ_REC_VEL] == kNone ? 100 : roundInt(inputs[j[PROJ_REC_VEL] & 3].level * 127.);
 	const Recorded r = {(uint8_t) phraseNo, (uint8_t) row, (uint8_t) note, (uint8_t) vel, (uint8_t) recInst};
 	if (listener)
 		listener->onRecorded(r);
@@ -1027,24 +1237,40 @@ void Engine::process(const Inputs& inputs) {
 	for (float& v : in.in)
 		if (!std::isfinite(v))
 			v = 0.f;
+	if (!isTrack(in.x) && !isInput(in.x))
+		in.x = 0;
+	if (!isTrack(in.y) && !isInput(in.y))
+		in.y = 1;
 	if (armed >= 0)
 		record();
 	const double length = tickLength();
 	transport();
 	for (Voice& v : voices)
 		render(v, 1. / length);
+	outputResults();
 
 	lanePhase -= 1.;
 	if (lanePhase <= 0.) {
 		lanePhase += length / 2.;
 		LaneRow row;
-		bool any = playing;
+		bool any = playing || (isInput(in.x) && in.patched[in.x - SOURCE_A]) || (isInput(in.y) && in.patched[in.y - SOURCE_A]);
 		for (int i = 0; i < kInstruments; i++) {
 			row.level[i] = voices[i].level;
 			row.pitch[i] = voices[i].out[CH_PITCH];
 			row.trig[i] = voices[i].trig;
 			row.gate[i] = voices[i].gate;
 			any = any || voices[i].level > .01f;
+		}
+		for (int i = 0; i < 2; i++) {
+			const Heard& h = logic.was[i];
+			row.compared[i].note = h.pitch;
+			row.compared[i].counts = h.counts();
+			row.compared[i].strikes = h.strikes;
+			row.compared[i].inst = (uint8_t) (isTrack(logic.from[i]) ? tracks[logic.from[i]].inst : kNone);
+		}
+		for (int i = 0; i < kResults; i++) {
+			row.strikes[i] = logic.strikes[i];
+			row.on[i] = logic.result[i].on;
 		}
 		if (any && listener)
 			listener->onLane(row);

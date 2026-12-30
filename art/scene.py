@@ -193,7 +193,7 @@ def floor(x, y, w, h, z, material):
 
 STEP = 2  # how far down clock, run and reset are
 CORNER = 1.6
-OPENINGS = L['DISPLAYS'] + L['BAYS'] + L['BEDS'] + [L['GROUP']]
+OPENINGS = L['DISPLAYS'] + L['BAYS'] + L['BEDS'] + [L['GROUP'], L['GROOVE']]
 
 
 def panel(x0, x1):
@@ -207,7 +207,7 @@ def panel(x0, x1):
     cuts = bmesh.new()
     for hole in OPENINGS:
         if x0 <= hole[0] < x1:
-            one, mesh = loft([[(p, q, z) for p, q in outline(*hole, CORNER)] for z in (-20, 5)]), bpy.data.meshes.new('cut')
+            one, mesh = loft([[(p, q, z) for p, q in outline(*hole, min(CORNER, hole[2] / 2))] for z in (-20, 5)]), bpy.data.meshes.new('cut')
             one.to_mesh(mesh)
             one.free()
             cuts.from_mesh(mesh)
@@ -301,6 +301,46 @@ for i, r in enumerate(L['KEYS']):
 for j in L['JACKS']:
     jack(*j)
 letter(*L['Z'])
+
+
+def knob(x, y):
+    """A selector that turns without an end: fluted round its edge, with a dish in its cap like the keys."""
+    where = at(x, y)
+    thing('washer', lathe([(16.2, -.2), (16.2, .5), (15.9, .8), (14.6, .8), (14.6, .2)]), NICKEL, where)
+    rings = []
+    for radius, z in ((15, .3), (15, 5.4), (14.75, 6.2), (14.2, 6.8)):
+        rings.append([((radius - (.75 if i % 6 in (3, 4) else .55 if i % 6 in (2, 5) else 0) * (1 if radius > 14.5 else .6)) * math.cos(2 * math.pi * i / 192),
+                       -(radius - (.75 if i % 6 in (3, 4) else .55 if i % 6 in (2, 5) else 0) * (1 if radius > 14.5 else .6)) * math.sin(2 * math.pi * i / 192), z) for i in range(192)])
+    for radius, z in ((13.1, 7.0), (12.5, 7.7), (11.9, 8.0), (11.2, 8.0), (9.6, 7.7), (7, 7.35), (3.5, 7.15)):
+        rings.append([(radius * math.cos(2 * math.pi * i / 192), -radius * math.sin(2 * math.pi * i / 192), z) for i in range(192)])
+    thing('knob', loft(rings, False, True), CREAM, where, 50)
+
+
+LENS = surface('lens', '#3A0F16', .2, coat=.5)
+
+
+def lens(x, y, z):  # a small lamp, unlit: the plugin lights it
+    where = at(x, y, z)
+    thing('bezel', lathe([(2.55, -.1), (2.55, .35), (2.3, .5), (2.05, .4), (2.05, .05)], 48), DARK, where)
+    thing('lens', lathe([(2.05, .05), (1.9, .6), (1.4, 1.0), (.7, 1.2)], 48, shut=True), LENS, where)
+
+
+def groove(x, y, w, h):
+    """A fine line milled into the panel: the same paint on its round bottom. It ends where the displays do, so that the panel stays one piece."""
+    n, deep = 8, 1.5
+    rings = []
+    for k in range(n + 1):
+        t = math.pi / 2 * k / n
+        i = w / 2 * (1 - math.cos(t)) - .05 * (k == 0)
+        rings.append([(a, b, -.2 - deep * math.sin(t)) for a, b in outline(x + i, y + i, w - 2 * i, h - 2 * i, max(w / 2 - i, .02))])
+    thing('groove', loft(rings, False, True), PAINT, smooth=60)
+
+
+groove(*L['GROOVE'])
+for k in L['KNOBS']:
+    knob(*k)
+for k in L['LAMPS']:
+    lens(*k)
 
 
 # ---- Light: a big soft window above and to the left, a weak one at the right, and a room that metal can mirror.

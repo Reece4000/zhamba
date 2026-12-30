@@ -1,6 +1,6 @@
 # Zhamba
 
-A free tracker for VCV Rack 2, inspired by LSDJ and the Dirtywave M8: eight tracks, twelve instruments, eight keys. It makes no sound of its own. Each instrument is one polyphonic cable with pitch, gate, velocity, mod and four CCs, and four inputs can be read by the commands in a pattern.
+A free tracker for VCV Rack 2, inspired by LSDJ and the Dirtywave M8: eight tracks, twelve instruments, eight keys. It makes no sound of its own. Each instrument is one polyphonic cable with pitch, gate, velocity, mod and four CCs, and the commands in a pattern can listen: to four inputs, to the other tracks, and to the logic centre, which compares any two of them.
 
 ![The tracker and the splitter beside each other, playing a song](docs/zhamba.jpg)
 
@@ -10,7 +10,7 @@ Zhamba is not made or endorsed by the makers of the M8, LSDJ or VCV Rack.
 
 ## The two modules
 
-- **Zhamba** is the tracker: a screen, eight keys, the inputs, and an output for each instrument.
+- **Zhamba** is the tracker: a screen, eight keys, the inputs, the logic centre, and an output for each instrument.
 - **Zhamba Split** takes one instrument's cable and gives each of its signals a jack of its own.
 
 ## Installing
@@ -33,6 +33,34 @@ The instrument decides which output plays: instrument 0 plays output 0, and so o
 
 Values are hexadecimal, as in most trackers.
 
+## The logic centre
+
+Two knobs, **X** and **Y**, each choose a track, 0 to 7, or an input, A to D. Turn a knob, or click one of the numbers around it. Eight jacks give what comes of the two, and the commands below can listen to the same results.
+
+| Jack | What it gives | In a command |
+| --- | --- | --- |
+| MIN | V/OCT: the lower of X and Y | `8`, as a note |
+| MAX | V/OCT: the higher of X and Y | `9`, as a note |
+| DIFF | V/OCT: X minus Y, 0 V when they are the same | `E`, as a note |
+| S&H | V/OCT: X, held each time Y strikes | `F`, as a note |
+| AND | Gate: X and Y both play | `8`, as a gate |
+| OR | Gate: X or Y plays | `9`, as a gate |
+| XOR | Gate: only one of X and Y plays | `E`, as a gate |
+| X>Y | Gate: X is higher than Y | `F`, as a gate |
+
+The jacks are in pairs: patch MAX and OR, say, into one voice, and it plays the higher of two tracks whenever either of them plays. The display shows the last sixteen steps of both. The lamps around a knob flash with every track and input, so you can see which are busy before you choose.
+
+What counts, exactly:
+
+- **A track plays** while the gate of its last note is up. Between notes, when it is muted or stopped, and when another track has taken its instrument, it is silent. It keeps its last note, a C-4 at the start of a song.
+- **An input** is a V/OCT pitch, and it plays while it is at 1 V or more. It always counts for MIN and MAX. With nothing patched it is 0 V, a C-4.
+- **MIN and MAX** leave a silent track out: with one track silent, both are the other's note. When neither plays they stay where they were. The MIN jack also waits while either track is silent, so that a voice on MIN and AND fades out on its own note.
+- **DIFF** uses a silent track's last note.
+- **X>Y** is high only while one of its tracks plays. Two inputs are compared all the time.
+- **When X and Y are the same**, MIN, MAX and S&H are its note, AND and OR its gate, DIFF is 0 V, and XOR and X>Y are never high.
+- **A result strikes** when X or Y starts a note, and X>Y when Y does: its gate closes for 1 ms, as an instrument's does. Turning a knob strikes nothing.
+- The jacks follow slides, vibrato and modulators. Commands go by the note itself.
+
 ## Keys
 
 | Key | Computer keyboard |
@@ -51,7 +79,7 @@ They work in three ways, and all three can be mixed:
 
 A green triangle points at every row that plays: beside the row's number on PHRASE, CHAIN and TABLE, and beside each track's cell on SONG. It is dimmer on a muted track.
 
-A click on the screen puts the cursor there. A click on a name at the top opens that screen, and one on an instrument's row opens the instrument. In the tables below, hold the first key and press the next.
+A click on the pattern puts the cursor there. A click on a name at the top opens that screen, and one on an instrument's row opens the instrument. In the tables below, hold the first key and press the next.
 
 A held arrow repeats. Right-click the module to set how long it waits first (**Repeat delay**) and how fast it goes then (**Repeat interval**). Double-click a slider for its default. Rack keeps both for all patches.
 
@@ -104,16 +132,20 @@ A held arrow repeats. Right-click the module to set how long it waits first (**R
 
 `x` and `y` are a value's two digits, `xx` both of them together.
 
-**Six commands read the inputs.** `x` is the input, `A` to `D`. An input is high from 1 V up. Set each input's range, 0 to 10 V or -5 to 5 V, on PROJECT.
+**Six commands listen.** `x` says to what: `0` to `7` is a track, `A` to `D` an input, and `8`, `9`, `E` and `F` are the results of [the logic centre](#the-logic-centre). A track is high while it plays, an input from 1 V up. Set each input's range, 0 to 10 V or -5 to 5 V, on PROJECT; a track's level is its velocity, and 0 while it is silent. MIN and MAX have the lower and the higher level of X and Y, DIFF the difference, and S&H the level that X had.
 
 | Command | What it does |
 | --- | --- |
-| `NTE xy` | Take the note from the input, in the song's scale. `y` 0: V/OCT. `y` 1 to 9: the input's range covers that many octaves |
-| `INP xy` | The input sets how much there is of the command to its left: none at the bottom of its range, all of it at the top. In the first column it sets the velocity. `y` 1: inverted. RET, ARP and VIB go on following the input while the note sounds |
-| `IFH xy` | Play what is to the left only if the input is high. `y` 1: only if it is low |
-| `JMP xy` | Jump to the row the input points at. `y` limits it to the first rows; 0 is all 16 |
-| `HLD xy` | Repeat this step while the input is high. `y` 1: while it is low |
-| `REV xy` | Play backwards while the input is high. `y` 1: while it is low |
+| `NTE xy` | Take the note from `x`, in the song's scale. `y` 0: the track's note, or an input's V/OCT. `y` 1 to 9: up from the step's own note by the level of `x`, all of it being that many octaves |
+| `INP xy` | The level of `x` sets how much there is of the command to its left: none at the bottom, all of it at the top. In the first column it sets the velocity. `y` 1: inverted. RET, ARP and VIB go on following it while the note sounds |
+| `IFH xy` | Play what is to the left only if `x` is high. `y` 1: only if it is low |
+| `JMP xy` | Jump to the row that the level of `x` points at. `y` limits it to the first rows; 0 is all 16 |
+| `HLD xy` | Repeat this step while `x` is high. `y` 1: while it is low |
+| `REV xy` | Play backwards while `x` is high. `y` 1: while it is low |
+
+For example, `NTE 30` plays what track 3 plays, `NTE 90` the higher of X and Y, and `IFH 21` plays only in the gaps of track 2.
+
+The order of the tracks makes no difference. In each tick the steps that listen to no track and no result play first, and then those that do: these hear the notes just played. What one of them plays itself is heard from the next tick on. So a step that asks for MIN while its own track is X gets the MIN from before its own note, and two tracks that ask for each other's note at once change places.
 
 **Pitch**
 
@@ -133,7 +165,7 @@ A held arrow repeats. Right-click the module to set how long it waits first (**R
 | `KIL xx` | End the note after `xx` ticks |
 | `RET xy` | Retrigger every `y` ticks. `x` 1 to 7: quieter each time. `x` 9 to F: louder |
 | `REP xx` | Repeat the column's last command on every step, adding `xx` each time. `00` ends it |
-| `RND xy` | Add up to `x` and up to `y` to the two digits of the command to the left. In the first column: up to `x` octaves and `y` semitones to the note |
+| `RND xy` | Add up to `x` and up to `y` to the two digits of the command to the left. A track stays a track, an input an input and a result a result. In the first column: up to `x` octaves and `y` semitones to the note |
 | `INS xx` | Play this step on instrument `xx`, 00 to 0B |
 
 **Outputs**
@@ -166,6 +198,8 @@ Each instrument's jack is one polyphonic cable. Zhamba Split, or any other polyp
 | 5 to 8 | CC1 to CC4 | 0 to 10 V, or -5 to 5 V |
 
 The range of MOD and of each CC is set on INST. A note that starts while the gate is still open closes it for 1 ms, so that envelopes start again.
+
+The eight jacks of [the logic centre](#the-logic-centre) are mono: four voltages from -10 to 10 V and four gates of 0 or 10 V.
 
 ## Clock
 

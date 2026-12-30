@@ -9,9 +9,9 @@ using namespace zhamba;
 enum Hand { HAND_MOUSE = 1, HAND_SLIDE = 2, HAND_STAY = 4, HAND_TYPED = 8, HAND_TYPED_RIGHT = 16, HAND_GATE = 32, HAND_PARAM = 64 };
 
 struct ZhambaModule : engine::Module {
-	enum { PARAMS = kKeys };
+	enum { SOURCE_X = kKeys, SOURCE_Y, PARAMS }; // the keys, and the logic centre's knobs
 	enum InputId { IN_A, IN_CLOCK = 4, IN_RUN, IN_RESET, IN_KEY, INPUTS = IN_KEY + kKeys };
-	enum { OUTPUTS = kInstruments };
+	enum { OUT_VOLTS = kInstruments, OUT_GATES = OUT_VOLTS + kResults, OUTPUTS = OUT_GATES + kResults };
 
 	Player player;
 
@@ -50,6 +50,19 @@ struct ZhambaModule : engine::Module {
 		configInput(IN_RESET, "Reset");
 		for (int i = 0; i < kInstruments; i++)
 			configOutput<OutputInfo>(i)->description = "Polyphonic: V/OCT, GATE, VEL, MOD, CC1 to CC4";
+		std::vector<std::string> sources;
+		for (int i = 0; i < Lamps::PLACES; i++) {
+			const int k = Lamps::sourceAt(i);
+			sources.push_back(isTrack(k) ? string::f("Track %d", k) : string::f("Input %c", "ABCD"[k - SOURCE_A]));
+		}
+		configSwitch(SOURCE_X, 0.f, Lamps::PLACES - 1.f, 0.f, "X", sources);
+		configSwitch(SOURCE_Y, 0.f, Lamps::PLACES - 1.f, 1.f, "Y", sources);
+		static const char* const volts[kResults][2] = {{"MIN", "V/OCT: the lower of X and Y"}, {"MAX", "V/OCT: the higher of X and Y"}, {"DIFF", "V/OCT: X minus Y"}, {"S&H", "V/OCT: X, held each time Y strikes"}};
+		static const char* const highs[kResults][2] = {{"AND", "Gate: X and Y both play"}, {"OR", "Gate: X or Y plays"}, {"XOR", "Gate: only one of X and Y plays"}, {"X>Y", "Gate: X is higher than Y"}};
+		for (int r = 0; r < kResults; r++) {
+			configOutput(OUT_VOLTS + r, volts[r][0])->description = volts[r][1];
+			configOutput(OUT_GATES + r, highs[r][0])->description = highs[r][1];
+		}
 
 		editor.send = [this](const Message& m) {
 			doc.sync(player);
@@ -61,8 +74,12 @@ struct ZhambaModule : engine::Module {
 
 	void onSampleRateChange(const SampleRateChangeEvent& e) override { player.setSampleRate(e.sampleRate); }
 
+	int source(int param) { return Lamps::sourceAt(math::clamp((int) std::round(params[param].getValue()), 0, Lamps::PLACES - 1)); }
+
 	void process(const ProcessArgs& args) override {
 		Inputs in;
+		in.x = source(SOURCE_X);
+		in.y = source(SOURCE_Y);
 		for (int k = 0; k < 4; k++) {
 			in.patched[k] = inputs[IN_A + k].isConnected();
 			in.in[k] = inputs[IN_A + k].getVoltage();
@@ -79,6 +96,10 @@ struct ZhambaModule : engine::Module {
 			o.setChannels(kChannels);
 			for (int c = 0; c < kChannels; c++)
 				o.setVoltage(player.out(i, c), c);
+		}
+		for (int r = 0; r < kResults; r++) {
+			outputs[OUT_VOLTS + r].setVoltage(player.resultVolts(r));
+			outputs[OUT_GATES + r].setVoltage(player.resultGate(r));
 		}
 		if (++gateWait >= 16) {
 			gateWait = 0;
@@ -143,6 +164,8 @@ struct ZhambaModule : engine::Module {
 		if (!view.playing && !inputs[IN_CLOCK].isConnected())
 			view.tempo = doc.song().tempo(); // also before the engine has run
 		editor.setPlaying(view.playing, view.mode);
+		editor.sourceX = source(SOURCE_X);
+		editor.sourceY = source(SOURCE_Y);
 		for (int n = 0; traceAt <= now && n < 12; n++, traceAt += 1. / 75.)
 			screen.trace(view);
 		doc.sync(player);
@@ -213,11 +236,17 @@ struct ZhambaModule : engine::Module {
 		Song blank;
 		doc.load(blank);
 		editor.reset();
+		for (int k = SOURCE_X; k <= SOURCE_Y; k++)
+			paramQuantities[k]->reset();
 		editor.send({Message::STOP, 0, 0, 0, 0, 0});
 		replaced();
 	}
 	void onRandomize(const RandomizeEvent& e) override {} // nobody wants that of a song
-	void paramsFromJson(json_t* rootJ) override {}         // keys come up again
+	void paramsFromJson(json_t* rootJ) override {
+		Module::paramsFromJson(rootJ);
+		for (int k = 0; k < kKeys; k++) // keys come up again
+			params[k].setValue(0.f);
+	}
 
 private:
 	Schmitt gateIn[kKeys];
@@ -253,8 +282,9 @@ struct ZhambaWidget;
 struct Displays : widget::Widget {
 	ZhambaWidget* face;
 	Screen screen;
+	Lamps lamps;
 	Pixels pixels{layout::SW, layout::SH};
-	enum { GW = 49, GH = 30, PAD = 7, GLOW_W = GW + 2 * PAD, GLOW_H = GH + 2 * PAD };
+	enum { DOT = 12, GW = (layout::SW + DOT - 1) / DOT, GH = (layout::SH + DOT - 1) / DOT, PAD = 7, GLOW_W = GW + 2 * PAD, GLOW_H = GH + 2 * PAD };
 	Pixels halo{GLOW_W, GLOW_H};
 	std::vector<Colour> haloPixels;
 	std::vector<float> soft[2];
@@ -264,6 +294,7 @@ struct Displays : widget::Widget {
 	void draw(const DrawArgs& args) override;
 	void drawLayer(const DrawArgs& args, int layer) override;
 	void drawHalo(NVGcontext* vg);
+	void drawLamps(NVGcontext* vg);
 	void onButton(const ButtonEvent& e) override;
 	void onSelectKey(const SelectKeyEvent& e) override;
 	void onContextDestroy(const ContextDestroyEvent& e) override {
@@ -304,6 +335,91 @@ struct KeyCap : app::ParamWidget {
 	}
 	void onDragLeave(const DragLeaveEvent& e) override { hold(HAND_SLIDE, false); }
 	void onSelectKey(const SelectKeyEvent& e) override;
+};
+
+// A knob of the logic centre, with the numbers around it. It turns without an end, and a click on a number goes there.
+struct Dial : app::ParamWidget {
+	ZhambaWidget* face = nullptr;
+	Dial() { box.size = math::Vec(2.f * layout::kDial, 2.f * layout::kDial); }
+	void turnTo(int place) {
+		if (engine::ParamQuantity* q = getParamQuantity())
+			q->setValue((float) math::eucMod(place, Lamps::PLACES));
+	}
+	int place() { return getParamQuantity() ? (int) std::round(getParamQuantity()->getValue()) : 0; }
+	void remember(int from) { // one undo step
+		if (!module || place() == from)
+			return;
+		history::ParamChange* h = new history::ParamChange;
+		h->name = "turn " + getParamQuantity()->name;
+		h->moduleId = module->id;
+		h->paramId = paramId;
+		h->oldValue = (float) from;
+		h->newValue = (float) place();
+		APP->history->push(h);
+	}
+	void onHover(const HoverEvent& e) override {
+		if (e.pos.minus(box.size.div(2.f)).norm() <= layout::kDial)
+			ParamWidget::onHover(e);
+	}
+	void onButton(const ButtonEvent& e) override {
+		const math::Vec d = e.pos.minus(box.size.div(2.f));
+		if (d.norm() > layout::kDial)
+			return;
+		ParamWidget::onButton(e);
+		if (e.action != GLFW_PRESS || e.button != GLFW_MOUSE_BUTTON_LEFT || (e.mods & RACK_MOD_MASK))
+			return;
+		onKnob = d.norm() <= layout::kKnob + .8f;
+		if (!onKnob) {
+			const int from = place();
+			turnTo((int) std::round(std::atan2(d.x, -d.y) * Lamps::PLACES / (2. * M_PI)));
+			remember(from);
+		}
+	}
+	void onDoubleClick(const DoubleClickEvent& e) override {
+		if (!onKnob)
+			return;
+		ParamWidget::onDoubleClick(e);
+		start = place(); // the button is still down: a drag goes on from there
+	}
+	void onDragStart(const DragStartEvent& e) override {
+		if (e.button != GLFW_MOUSE_BUTTON_LEFT || !onKnob)
+			return;
+		turning = true;
+		start = place();
+		moved = 0.f;
+		APP->window->cursorLock();
+	}
+	void onDragMove(const DragMoveEvent& e) override {
+		if (!turning)
+			return;
+		moved += e.mouseDelta.x - e.mouseDelta.y;
+		turnTo(start + (int) std::round(moved / 12.f));
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		if (!turning)
+			return;
+		turning = false;
+		APP->window->cursorUnlock();
+		remember(start);
+	}
+	void onHoverScroll(const HoverScrollEvent& e) override {
+		if (!settings::knobScroll)
+			return ParamWidget::onHoverScroll(e);
+		scrolled += e.scrollDelta.y;
+		const int by = (int) (scrolled / 24.f), from = place();
+		if (by) {
+			scrolled = 0.f;
+			turnTo(from + math::clamp(by, -1, 1));
+			remember(from);
+		}
+		e.consume(this);
+	}
+	void onSelectKey(const SelectKeyEvent& e) override;
+
+private:
+	bool onKnob = false, turning = false;
+	int start = 0;
+	float moved = 0.f, scrolled = 0.f;
 };
 
 struct TrackerJack : Jack {
@@ -364,11 +480,20 @@ struct ZhambaWidget : app::ModuleWidget {
 			input(kInputs[k], ZhambaModule::IN_A + k);
 		for (int k = 0; k < 3; k++)
 			input(kTransport[k], ZhambaModule::IN_CLOCK + k);
-		for (int i = 0; i < kInstruments; i++) {
-			TrackerJack* j = createOutputCentered<TrackerJack>(toVec(kOutputs[i]), m, i);
-			j->face = this;
-			addOutput(j);
+		for (int i = 0; i < kInstruments; i++)
+			output(kOutputs[i], i);
+		for (int i = 0; i < 2 * kResults; i++)
+			output(kResultJacks[i], ZhambaModule::OUT_VOLTS + i);
+		for (int i = 0; i < 2; i++) {
+			Dial* d = createParamCentered<Dial>(toVec(kKnobs[i]), m, ZhambaModule::SOURCE_X + i);
+			d->face = this;
+			addParam(d);
 		}
+	}
+	void output(const layout::Point& p, int id) {
+		TrackerJack* j = createOutputCentered<TrackerJack>(toVec(p), module, id);
+		j->face = this;
+		addOutput(j);
 	}
 	void input(const layout::Point& p, int id) {
 		TrackerJack* j = createInputCentered<TrackerJack>(toVec(p), module, id);
@@ -451,6 +576,36 @@ void Displays::drawLayer(const DrawArgs& args, int layer) {
 	for (const layout::Rect& d : layout::kDisplay)
 		drawGlass(args.vg, d, screen.colours().bg);
 	pixels.draw(args.vg, screen.pixels(), math::Vec(layout::SX, layout::SY));
+	lamps.update(face->editor(), m ? m->view : face->nothing, system::getTime() * 1000.);
+	drawLamps(args.vg);
+}
+
+void Displays::drawLamps(NVGcontext* vg) {
+	nvgSave(vg);
+	nvgGlobalCompositeOperation(vg, NVG_LIGHTER);
+	for (int i = 0; i < Lamps::kLamps; i++) {
+		const float light = math::clamp(lamps[i].light, 0.f, 1.f), glow = std::min(1.f, 2.6f * settings::haloBrightness) * light;
+		if (light < .02f)
+			continue;
+		const layout::Point& p = layout::kLamps[i];
+		const NVGcolor c = toColor(lamps[i].colour);
+		auto disc = [&](float radius) {
+			nvgBeginPath(vg);
+			nvgCircle(vg, p.x, p.y, radius);
+		};
+		if (glow > 0.f) {
+			disc(9.f);
+			nvgFillPaint(vg, nvgRadialGradient(vg, p.x, p.y, 1.f, 9.f, nvgTransRGBAf(c, .6f * glow), nvgTransRGBAf(c, 0.f)));
+			nvgFill(vg);
+		}
+		disc(1.9f);
+		nvgFillColor(vg, nvgTransRGBAf(c, light));
+		nvgFill(vg);
+		disc(.9f);
+		nvgFillColor(vg, nvgRGBAf(1.f, 1.f, 1.f, .6f * light));
+		nvgFill(vg);
+	}
+	nvgRestore(vg);
 }
 
 // The light that the displays throw on what is around them: the picture made very small and soft, and drawn large again.
@@ -468,9 +623,9 @@ void Displays::drawHalo(NVGcontext* vg) {
 	for (int y = 0; y < GH; y++)
 		for (int x = 0; x < GW; x++) {
 			float* to = &a[((y + PAD + M) * AW + x + PAD + M) * 3];
-			for (int j = 1; j < 12; j += 3)
-				for (int i = 1; i < 12; i += 3) {
-					const Colour c = px[std::min(layout::SH - 1, y * 12 + j) * layout::SW + std::min(layout::SW - 1, x * 12 + i)];
+			for (int j = 1; j < DOT; j += 3)
+				for (int i = 1; i < DOT; i += 3) {
+					const Colour c = px[std::min(layout::SH - 1, y * DOT + j) * layout::SW + std::min(layout::SW - 1, x * DOT + i)];
 					for (int k = 0; k < 3; k++)
 						to[k] += (c >> k * 8 & 255) / 16.f;
 				}
@@ -488,7 +643,7 @@ void Displays::drawHalo(NVGcontext* vg) {
 			const float* c = &a[((y + M) * AW + x + M) * 3];
 			haloPixels[y * GLOW_W + x] = 0xff000000 | (Colour) c[0] | (Colour) c[1] << 8 | (Colour) c[2] << 16;
 		}
-	halo.drawGlow(vg, &haloPixels[0], math::Rect(layout::SX - 84, layout::SY - 84, 756, 528), alpha);
+	halo.drawGlow(vg, &haloPixels[0], math::Rect(layout::SX - PAD * DOT, layout::SY - PAD * DOT, GLOW_W * DOT, GLOW_H * DOT), alpha);
 }
 
 void Displays::onButton(const ButtonEvent& e) {
@@ -513,6 +668,7 @@ void Displays::onButton(const ButtonEvent& e) {
 }
 void Displays::onSelectKey(const SelectKeyEvent& e) { face->typed(e, this); }
 void KeyCap::onSelectKey(const SelectKeyEvent& e) { face->typed(e, this); }
+void Dial::onSelectKey(const SelectKeyEvent& e) { face->typed(e, this); }
 void TrackerJack::onSelectKey(const SelectKeyEvent& e) { face->typed(e, this); }
 
 void KeyCap::hold(int hand, bool on) {

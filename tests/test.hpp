@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+typedef std::vector<int> Ints;
+
 struct Test {
 	const char* name;
 	void (*run)();

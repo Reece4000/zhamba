@@ -76,6 +76,7 @@ public:
 	int songTop = 0;
 	int track = 0, chain = 0, phrase = 0, inst = 0, table = 0, groove = 0;
 	int muted = 0, armed = -1;
+	int sourceX = 0, sourceY = 1; // where the logic centre's knobs are
 	bool picking = false;
 	int pickX = 0, pickY = 0;
 
@@ -112,9 +113,10 @@ private:
 	bool fresh = false; // Edit has just filled an empty cell: with Option it becomes a note off
 	size_t freshAt = 0;
 	int last[kKinds] = {0, 0, kMiddleC, 100, 0, CMD_ARP, 0, 0, 6}; // what was used last, by kind
+	int lastOf = CMD_ARP; // the command that the last value was for
 	bool muteHeld = false;
 	int muteBefore = 0, soloBefore = -1, solo = -1;
-	int pickOff = 0, previewing = -1;
+	int pickOff = 0, pickWas = 0, previewing = -1;
 	bool wiping = false;
 	double now = 0., tapped = -1e9;
 	int tapCell = -1;
@@ -132,7 +134,7 @@ private:
 	void edit();
 	void unfresh();
 	void insertCommand(int off);
-	void fit(int off);
+	void fit(int off, int was = -1);
 	void change(int dx, int dy);
 	void changeField(int dx, int dy);
 	void cut();
@@ -157,6 +159,8 @@ private:
 	void movePick(int dx, int dy);
 	void endPick();
 	std::string describe(int cmd, int value) const;
+	std::string sourceName(int source) const;
+	std::string sourceIs(int source, bool inverted, const char* when, const char* unless) const;
 	std::string instName(int i) const;
 	std::string ccName(int c) const;
 };

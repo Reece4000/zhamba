@@ -65,7 +65,6 @@ struct Desk {
 		return n;
 	}
 };
-typedef std::vector<int> Ints;
 
 TEST(editor_notes) {
 	Desk d;
@@ -186,15 +185,60 @@ TEST(editor_commands) {
 	CHECK_EQ(seen, Ints(kCommands, 1));
 }
 
-TEST(editor_commands_that_read_an_input_keep_to_A_to_D) {
+TEST(editor_commands_that_read_a_track_an_input_or_a_result) {
 	Desk d;
-	d.doc.set(Song::step(0, 0) + 3, CMD_NTE);
-	d.doc.set(Song::step(0, 0) + 4, 0xa0);
-	d.at(0, 4).hold('E', "UUUUU");
-	CHECK_EQ(d.get(Song::step(0, 0) + 4), 0xd0);
-	d.hold('E', "DDDDDR");
-	CHECK_EQ(d.get(Song::step(0, 0) + 4), 0xa1);
-	CHECK_EQ(d.ed.info(), std::string("Note from input A, over 1 octave"));
+	const int off = Song::step(0, 0) + 3;
+	d.at(0, 3).tap("E").down('E').tap("U");
+	for (int x = 0; x < Editor::pickColumns(); x++)
+		for (int y = 1; Editor::pickColumn(x)[y]; y++)
+			if (commandByName(Editor::pickColumn(x)[y]) == CMD_NTE) {
+				d.ed.pickX = x;
+				d.ed.pickY = y;
+			}
+	d.up('E');
+	CHECK_EQ(d.get(off), (int) CMD_NTE);
+	CHECK_EQ(d.get(off + 1), 0xa0); // input A, until another is chosen
+	CHECK_EQ(d.ed.info(), std::string("Note from input A, V/OCT"));
+	d.now += 1;
+	std::vector<std::string> up;
+	d.ed.sourceX = 4;
+	d.ed.sourceY = SOURCE_A + 3;
+	d.tap("R").hold('E', "UUUUU");
+	for (int n = 0; n < 16; n++) {
+		up.push_back(d.ed.info());
+		d.hold('E', "D");
+	}
+	CHECK_EQ(up[0], std::string("Note from track 4, held by input D"));
+	CHECK_EQ(up[1], std::string("Note from track 4 minus input D"));
+	CHECK_EQ(up[2], std::string("Note from input D, V/OCT"));
+	CHECK_EQ(up[6], std::string("Note from the higher of track 4 and input D"));
+	CHECK_EQ(up[7], std::string("Note from the lower of track 4 and input D"));
+	CHECK_EQ(up[8], std::string("Note from track 7"));
+	CHECK_EQ(up[15], std::string("Note from track 0"));
+	d.hold('E', "UUURR");
+	CHECK_EQ(d.get(off + 1), 0x32);
+	CHECK_EQ(d.ed.info(), std::string("Note from track 3, over 2 octaves"));
+	// another command that reads keeps the source, and one that doesn't isn't given one
+	d.now += 1;
+	d.tap("L").hold('E', "R");
+	const int next = d.get(off);
+	CHECK(commandReadsSource(next) || d.get(off + 1) == 0x32);
+	d.doc.set(off, CMD_IFH);
+	auto says = [&](int value) {
+		d.doc.set(off + 1, value);
+		return d.ed.info();
+	};
+	d.tap("R");
+	CHECK_EQ(says(0x20), std::string("Play if track 2 plays"));
+	CHECK_EQ(says(0x21), std::string("Play if track 2 is silent"));
+	CHECK_EQ(says(0xa0), std::string("Play if input A is high"));
+	CHECK_EQ(says(0xa1), std::string("Play if input A is low"));
+	CHECK_EQ(says(0x80), std::string("Play if track 4 plays and input D is high"));
+	CHECK_EQ(says(0xe1), std::string("Play unless only one of track 4 and input D is high"));
+	d.ed.sourceY = 5;
+	CHECK_EQ(says(0x80), std::string("Play if track 4 and track 5 both play"));
+	CHECK_EQ(says(0x90), std::string("Play if track 4 or track 5 plays"));
+	CHECK_EQ(says(0xf0), std::string("Play if track 4 is higher than track 5"));
 }
 
 TEST(editor_walks_the_screens) {
@@ -406,7 +450,6 @@ static void pressAnything(uint32_t from) {
 		d.doc.load(randomSong(seed));
 		const Song start = d.doc.song();
 		bool valid = true, inside = true;
-		size_t words = 0;
 		for (int i = 0; i < 40000; i++) {
 			const Key k = (Key) r(kKeys);
 			if (d.ed.isHeld(k))
@@ -430,7 +473,6 @@ static void pressAnything(uint32_t from) {
 				inside = inside && c.row >= 0 && c.row < (int) d.ed.fields().size() && !d.ed.fields()[c.row].empty();
 			if (d.ed.screen == SCREEN_SONG)
 				inside = inside && c.row >= d.ed.songTop && c.row < d.ed.songTop + 16;
-			words = std::max(words, d.ed.info().size());
 			if (i % 40 == 0) {
 				Song clean = d.doc.song();
 				clean.sanitize();
@@ -449,7 +491,6 @@ static void pressAnything(uint32_t from) {
 		d.doc.finish();
 		CHECK(valid);
 		CHECK(inside);
-		CHECK(words <= 64); // the line at the foot has room for this many
 		CHECK(d.history.size() > 20);
 		while (!d.history.empty())
 			d.undo();

@@ -36,8 +36,19 @@ enum Command : uint8_t {
 const char* commandName(int command);
 int commandByName(const std::string& name); // 0 if there is none
 uint8_t commandMax(int command);            // the largest value it takes
-bool commandReadsInput(int command);        // its first digit is an input, A to D
+bool commandReadsSource(int command);       // its first digit is a source
 uint8_t commandDigitMax(int command);       // and this is the largest second digit of such a command
+
+// The sources, by the digit that a command calls them by: 0 to 7 are the tracks and A to D the inputs. The other four are what
+// the logic centre makes of X and Y, two sources that its knobs choose.
+enum Source : uint8_t { SOURCE_MIN = 8, SOURCE_MAX = 9, SOURCE_A = 10, SOURCE_DIFF = 14, SOURCE_HELD = 15, kSources = 16 };
+enum Result : uint8_t { RESULT_MIN, RESULT_MAX, RESULT_DIFF, RESULT_HELD, kResults };
+inline bool isTrack(int source) { return source < kTracks; }
+inline bool isInput(int source) { return source >= SOURCE_A && source < SOURCE_A + 4; }
+inline int resultOf(int source) { return source < SOURCE_A ? source - SOURCE_MIN : source - SOURCE_DIFF + RESULT_DIFF; }
+inline int sourceOf(int result) { return result < RESULT_DIFF ? SOURCE_MIN + result : SOURCE_DIFF + result - RESULT_DIFF; }
+// RND and REP turn the digit too: from a track to other tracks, from an input to other inputs, from a result to other results.
+uint8_t amongItsKind(int written, int turned); // the digit that was written, the whole value as it is now
 
 struct Scale {
 	const char* name;
