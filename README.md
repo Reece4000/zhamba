@@ -1,6 +1,6 @@
 # Zhamba
 
-A free tracker for VCV Rack 2, inspired by LSDJ and the Dirtywave M8: eight tracks, twelve instruments, eight keys. It makes no sound of its own. Each instrument is one polyphonic cable with pitch, gate, velocity, mod and four CCs, and the commands in a pattern can listen: to four inputs, to the other tracks, and to the logic centre, which compares any two of them.
+A free 8-track tracker sequencer for VCV Rack 2, inspired by LSDJ and the Dirtywave M8. It plays other modules: each of its 12 instruments has a polyphonic output with pitch, gate, velocity, mod and four CCs.
 
 ![The tracker and the splitter beside each other, playing a song](docs/zhamba.jpg)
 
@@ -11,7 +11,7 @@ Zhamba is not made or endorsed by the makers of the M8, LSDJ or VCV Rack.
 ## The two modules
 
 - **Zhamba** is the tracker: a screen, eight keys, the inputs, the logic centre, and an output for each instrument.
-- **Zhamba Split** takes one instrument's cable and gives each of its signals a jack of its own.
+- **Zhamba Split** takes one instrument's cable and gives each of its signals a jack of its own. It also takes a cable from the logic centre.
 
 ## Installing
 
@@ -37,6 +37,8 @@ Values are hexadecimal, as in most trackers.
 
 Two knobs, **X** and **Y**, each choose a track, 0 to 7, or an input, A to D. Turn a knob, or click one of the numbers around it. Eight jacks give what comes of the two, and the commands below can listen to the same results.
 
+The input beside each knob's display adds a CV to the knob: 1 V per number. With the knob on 0, 0 to 7 V are the tracks and 8 to 11 V the inputs A to D. After D it starts again at 0, and below 0 it goes on from D. The display and the lamps show the place that X or Y really has.
+
 | Jack | What it gives | In a command |
 | --- | --- | --- |
 | MIN | V/OCT: the lower of X and Y | `8`, as a note |
@@ -48,7 +50,9 @@ Two knobs, **X** and **Y**, each choose a track, 0 to 7, or an input, A to D. Tu
 | XOR | Gate: only one of X and Y plays | `E`, as a gate |
 | X>Y | Gate: X is higher than Y | `F`, as a gate |
 
-The jacks are in pairs: patch MAX and OR, say, into one voice, and it plays the higher of two tracks whenever either of them plays. The display shows the last sixteen steps of both. The lamps around a knob flash with every track and input, so you can see which are busy before you choose.
+The jacks are in pairs: patch MAX and OR, say, into one voice, and it plays the higher of two tracks whenever either of them plays. The display shows the last sixteen steps of both. The lamps around a knob flash with every track and input, so you can see which are busy before you choose. The lamp beside a jack shows what the jack sends: it is brighter the more volts there are, blue below 0 V, and flashes when the voltage changes or the gate goes high.
+
+A cable from one of these jacks also goes into Zhamba Split, which makes a whole voice of it. A gate comes out of GATE. A pitch comes out of V/OCT with a gate of its own: MIN has the gate of AND, MAX and DIFF have that of OR, and S&H that of Y. VEL is 10 V while the gate is high. To move an instrument's voice over to the logic centre, pull its plug out of the instrument's jack and put it into MAX, for example.
 
 What counts, exactly:
 
@@ -58,7 +62,7 @@ What counts, exactly:
 - **DIFF** uses a silent track's last note.
 - **X>Y** is high only while one of its tracks plays. Two inputs are compared all the time.
 - **When X and Y are the same**, MIN, MAX and S&H are its note, AND and OR its gate, DIFF is 0 V, and XOR and X>Y are never high.
-- **A result strikes** when X or Y starts a note, and X>Y when Y does: its gate closes for 1 ms, as an instrument's does. Turning a knob strikes nothing.
+- **A result strikes** when X or Y starts a note, and X>Y when Y does: its gate closes for 1 ms, as an instrument's does. Turning a knob strikes nothing, and neither does its CV, unless a note starts there within the same 1 ms.
 - The jacks follow slides, vibrato and modulators. Commands go by the note itself.
 
 ## Keys
@@ -96,7 +100,7 @@ A held arrow repeats. Right-click the module to set how long it waits first (**R
 
 | Keys | What they do |
 | --- | --- |
-| EDIT | Insert what was last used. On a note, hear it |
+| EDIT | Insert what was last used. While it is held, the step sounds with its commands and its table, unless something plays |
 | EDIT twice | On a chain or a phrase: the next one that is unused. The same on the value of TBL and GRV |
 | EDIT + left, right | Change by a small step. Notes follow the song's scale |
 | EDIT + up, down | Change by a large step: an octave, 16, or 10 BPM |
@@ -176,6 +180,8 @@ The order of the tracks makes no difference. In each tick the steps that listen 
 | `MOD xx` | Mod, over its whole range |
 | `CC1 xx` to `CC4 xx` | The four CCs, over their whole range |
 
+What they set lasts until the instrument's next note. Every new note starts from the values on INST, and then its own commands apply. On a step without a note they change the note that sounds.
+
 **Song**
 
 | Command | What it does |
@@ -197,7 +203,7 @@ Each instrument's jack is one polyphonic cable. Zhamba Split, or any other polyp
 | 4 | MOD | 0 to 10 V, or -5 to 5 V |
 | 5 to 8 | CC1 to CC4 | 0 to 10 V, or -5 to 5 V |
 
-The range of MOD and of each CC is set on INST. A note that starts while the gate is still open closes it for 1 ms, so that envelopes start again.
+The range of MOD and of each CC is set on INST. So is what VEL does when the gate closes: with HOLD it stays, so that an envelope's release isn't cut off, and with GATE it goes to 0 V. A note that starts while the gate is still open closes it for 1 ms, so that envelopes start again.
 
 The eight jacks of [the logic centre](#the-logic-centre) are mono: four voltages from -10 to 10 V and four gates of 0 or 10 V.
 

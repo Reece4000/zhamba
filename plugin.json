@@ -12,14 +12,14 @@
     {
       "slug": "Zhamba",
       "name": "Zhamba",
-      "description": "Tracker with eight tracks and twelve instruments, logic between its tracks and your cables, and commands that listen to both",
+      "description": "8-track tracker sequencer",
       "tags": ["Sequencer", "Logic", "Polyphonic"],
       "keywords": "tracker chiptune pattern phrase chain table groove"
     },
     {
       "slug": "ZhambaSplit",
       "name": "Zhamba Split",
-      "description": "Splits a Zhamba instrument's cable into V/OCT, GATE, VEL, MOD and CC1 to CC4",
+      "description": "Splits a Zhamba output into separate jacks",
       "tags": ["Utility", "Polyphonic"],
       "keywords": "tracker splitter breakout"
     }

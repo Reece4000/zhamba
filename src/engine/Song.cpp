@@ -144,7 +144,8 @@ void Song::sanitize() {
 	}
 	for (int i = 0; i < kInstruments; i++) {
 		uint8_t* p = b + inst(i);
-		std::memset(p + INST_ARP_SPEED + 1, 0, INST_CC - INST_ARP_SPEED - 1); // not used yet
+		std::memset(p + INST_LAST + 1, 0, INST_CC - INST_LAST - 1); // not used yet
+		cap(p[INST_VEL], 1);
 		std::memset(p + INST_MODS + kMods * MOD_SIZE, 0, kInstrumentSize - INST_MODS - kMods * MOD_SIZE);
 		sanitizeText(p + INST_NAME, 8);
 		if (p[INST_TABLE] >= kTables)
@@ -298,8 +299,8 @@ std::vector<std::string> Song::save() const {
 		}
 	for (int i = 0; i < kInstruments; i++) {
 		const std::string n = " " + digit(i) + " ";
-		if (differs(inst(i, 0), INST_ARP_SPEED + 1))
-			out.push_back("INST" + n + text(b + inst(i, INST_NAME), 8) + bytes(inst(i, INST_TRANSPOSE), INST_ARP_SPEED + 1 - INST_TRANSPOSE));
+		if (differs(inst(i, 0), INST_LAST + 1))
+			out.push_back("INST" + n + text(b + inst(i, INST_NAME), 8) + bytes(inst(i, INST_TRANSPOSE), INST_LAST + 1 - INST_TRANSPOSE));
 		for (int c = 0; c < kCcs; c++)
 			if (differs(cc(i, c, 0), CC_SIZE))
 				out.push_back("CC" + n + digit(c) + " " + text(b + cc(i, c, 0), 6) + bytes(cc(i, c, CC_RANGE), 2));
@@ -370,7 +371,7 @@ bool Song::load(const std::vector<std::string>& lines) {
 		else if (kind == "INST") {
 			const int n = index(kInstruments);
 			if (n >= 0 && readText(in, s.b + inst(n, INST_NAME), 8))
-				bytes(inst(n, INST_TRANSPOSE), INST_ARP_SPEED + 1 - INST_TRANSPOSE);
+				bytes(inst(n, INST_TRANSPOSE), INST_LAST + 1 - INST_TRANSPOSE);
 		}
 		else if (kind == "CC") {
 			const int n = index(kInstruments), c = index(kCcs);

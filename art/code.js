@@ -26,6 +26,7 @@ struct Area { // a display's part of the picture that covers them all
 enum { ${ints({ kWidth: L.W1, kSplitWidth: L.W2, kHeight: L.H })} };
 const float kJack = ${f(L.R)}; // the radius of a jack's ring
 ${list('Point', 'kInputs', many(4, i => [L.INX(i), L.MID]), point)}
+${list('Point', 'kSourceJacks', many(2, i => [L.SOURCEX(i), L.MID]), point)} // X and Y
 ${list('Point', 'kTransport', many(3, i => [L.CX(i), L.MID]), point)} // clock, run, reset
 ${list('Key', 'kKeyOrder', L.KEYS, ([k]) => ENGINE[k])} // from left to right
 ${list('Rect', 'kKeyCaps', many(8, L.KEY), rect)}
@@ -42,8 +43,8 @@ ${list('Point', 'kLamps', L.BLENDER.LAMPS, point)}
 ${list('Point', 'kResultJacks', many(8, i => [L.LJ(i >> 2), L.OUTY(8 + i % 4)]), point)}
 const float kInside = ${f(L.IN)}; // the dark margin inside a display
 
-// ---- The displays: A to D, the tempo, the pattern, the instruments, and the two of the logic centre: what X and Y are, and what comes of them.
-enum { DISPLAY_TEMPO = 4, DISPLAY_PATTERN, DISPLAY_ROWS, DISPLAY_SOURCES, DISPLAY_LOGIC, kDisplays };
+// ---- The displays: A to D, the tempo, the pattern, the instruments, and those of the logic centre: what X is, what Y is, and what comes of them.
+enum { DISPLAY_TEMPO = 4, DISPLAY_PATTERN, DISPLAY_ROWS, DISPLAY_X, DISPLAY_Y, DISPLAY_LOGIC, kDisplays };
 ${list('Rect', 'kDisplay', L.DISPLAYS, rect)}
 enum { ${ints({ SX: L.SX, SY: L.SY, SW: L.SW, SH: L.SH })} }; // the picture that covers them all
 ${list('Area', 'kViews', L.VIEWS, v => `{${[v.x, v.y, v.w, v.h].map(n).join(', ')}}`)}

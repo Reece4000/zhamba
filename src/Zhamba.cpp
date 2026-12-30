@@ -1,7 +1,24 @@
 // The tracker. The audio thread plays; everything that has to do with editing belongs to the window's thread.
 #include "Drawing.hpp"
-#include <atomic>
+#include "Link.hpp"
 using namespace zhamba;
+
+const char* const kLogicNames[kLogicJacks] = {"MIN", "MAX", "DIFF", "S&H", "AND", "OR", "XOR", "X>Y"};
+Link Link::all[LINKS];
+int Link::find(int64_t tracker) {
+	for (int i = 0; tracker >= 0 && i < LINKS; i++)
+		if (all[i].tracker == tracker)
+			return i;
+	return -1;
+}
+int Link::take(int64_t tracker) {
+	for (int i = 0; i < LINKS; i++) {
+		int64_t nobody = -1;
+		if (all[i].tracker.compare_exchange_strong(nobody, tracker))
+			return i;
+	}
+	return -1;
+}
 
 // ---- The module.
 
@@ -10,7 +27,7 @@ enum Hand { HAND_MOUSE = 1, HAND_SLIDE = 2, HAND_STAY = 4, HAND_TYPED = 8, HAND_
 
 struct ZhambaModule : engine::Module {
 	enum { SOURCE_X = kKeys, SOURCE_Y, PARAMS }; // the keys, and the logic centre's knobs
-	enum InputId { IN_A, IN_CLOCK = 4, IN_RUN, IN_RESET, IN_KEY, INPUTS = IN_KEY + kKeys };
+	enum InputId { IN_A, IN_CLOCK = 4, IN_RUN, IN_RESET, IN_KEY, IN_X = IN_KEY + kKeys, IN_Y, INPUTS };
 	enum { OUT_VOLTS = kInstruments, OUT_GATES = OUT_VOLTS + kResults, OUTPUTS = OUT_GATES + kResults };
 
 	Player player;
@@ -55,14 +72,14 @@ struct ZhambaModule : engine::Module {
 			const int k = Lamps::sourceAt(i);
 			sources.push_back(isTrack(k) ? string::f("Track %d", k) : string::f("Input %c", "ABCD"[k - SOURCE_A]));
 		}
-		configSwitch(SOURCE_X, 0.f, Lamps::PLACES - 1.f, 0.f, "X", sources);
-		configSwitch(SOURCE_Y, 0.f, Lamps::PLACES - 1.f, 1.f, "Y", sources);
-		static const char* const volts[kResults][2] = {{"MIN", "V/OCT: the lower of X and Y"}, {"MAX", "V/OCT: the higher of X and Y"}, {"DIFF", "V/OCT: X minus Y"}, {"S&H", "V/OCT: X, held each time Y strikes"}};
-		static const char* const highs[kResults][2] = {{"AND", "Gate: X and Y both play"}, {"OR", "Gate: X or Y plays"}, {"XOR", "Gate: only one of X and Y plays"}, {"X>Y", "Gate: X is higher than Y"}};
-		for (int r = 0; r < kResults; r++) {
-			configOutput(OUT_VOLTS + r, volts[r][0])->description = volts[r][1];
-			configOutput(OUT_GATES + r, highs[r][0])->description = highs[r][1];
-		}
+		configSwitch(SOURCE_X, 0.f, Lamps::PLACES - 1.f, kFirstX, "X", sources);
+		configSwitch(SOURCE_Y, 0.f, Lamps::PLACES - 1.f, kFirstY, "Y", sources);
+		for (int i = 0; i < 2; i++)
+			configInput(IN_X + i, i ? "Y" : "X")->description = "CV added to the knob: 1 V per number";
+		static const char* const gives[kLogicJacks] = {"V/OCT: the lower of X and Y", "V/OCT: the higher of X and Y", "V/OCT: X minus Y", "V/OCT: X, held each time Y strikes",
+			"Gate: X and Y both play", "Gate: X or Y plays", "Gate: only one of X and Y plays", "Gate: X is higher than Y"};
+		for (int k = 0; k < kLogicJacks; k++)
+			configOutput(OUT_VOLTS + k, kLogicNames[k])->description = gives[k];
 
 		editor.send = [this](const Message& m) {
 			doc.sync(player);
@@ -74,12 +91,23 @@ struct ZhambaModule : engine::Module {
 
 	void onSampleRateChange(const SampleRateChangeEvent& e) override { player.setSampleRate(e.sampleRate); }
 
-	int source(int param) { return Lamps::sourceAt(math::clamp((int) std::round(params[param].getValue()), 0, Lamps::PLACES - 1)); }
+	void onAdd(const AddEvent& e) override { link = Link::take(id); }
+	void onRemove(const RemoveEvent& e) override {
+		if (link >= 0)
+			Link::all[link].leave();
+		link = -1;
+	}
+
+	// What X (0) or Y (1) is: where the knob stands, and as many places further round as there are volts at its input.
+	int source(int i) {
+		const float turned = params[SOURCE_X + i].getValue() + math::clamp(inputs[IN_X + i].getVoltage(), -12.f, 12.f);
+		return Lamps::sourceAt(math::eucMod((int) std::round(turned), Lamps::PLACES));
+	}
 
 	void process(const ProcessArgs& args) override {
 		Inputs in;
-		in.x = source(SOURCE_X);
-		in.y = source(SOURCE_Y);
+		in.x = source(0);
+		in.y = source(1);
 		for (int k = 0; k < 4; k++) {
 			in.patched[k] = inputs[IN_A + k].isConnected();
 			in.in[k] = inputs[IN_A + k].getVoltage();
@@ -100,7 +128,11 @@ struct ZhambaModule : engine::Module {
 		for (int r = 0; r < kResults; r++) {
 			outputs[OUT_VOLTS + r].setVoltage(player.resultVolts(r));
 			outputs[OUT_GATES + r].setVoltage(player.resultGate(r));
+			if (link >= 0)
+				Link::all[link].write(args.frame, r, player.voltsGate(r));
 		}
+		if (link >= 0)
+			Link::all[link].written(args.frame);
 		if (++gateWait >= 16) {
 			gateWait = 0;
 			for (int k = 0; k < kKeys; k++) {
@@ -164,8 +196,8 @@ struct ZhambaModule : engine::Module {
 		if (!view.playing && !inputs[IN_CLOCK].isConnected())
 			view.tempo = doc.song().tempo(); // also before the engine has run
 		editor.setPlaying(view.playing, view.mode);
-		editor.sourceX = source(SOURCE_X);
-		editor.sourceY = source(SOURCE_Y);
+		editor.sourceX = source(0);
+		editor.sourceY = source(1);
 		for (int n = 0; traceAt <= now && n < 12; n++, traceAt += 1. / 75.)
 			screen.trace(view);
 		doc.sync(player);
@@ -250,7 +282,7 @@ struct ZhambaModule : engine::Module {
 
 private:
 	Schmitt gateIn[kKeys];
-	int gateWait = 0;
+	int gateWait = 0, link = -1;
 	Repeat repeat{repeatTimes};
 	double lastFrame = -1e9, traceAt = 0.;
 
@@ -478,6 +510,8 @@ struct ZhambaWidget : app::ModuleWidget {
 		}
 		for (int k = 0; k < 4; k++)
 			input(kInputs[k], ZhambaModule::IN_A + k);
+		for (int i = 0; i < 2; i++)
+			input(kSourceJacks[i], ZhambaModule::IN_X + i);
 		for (int k = 0; k < 3; k++)
 			input(kTransport[k], ZhambaModule::IN_CLOCK + k);
 		for (int i = 0; i < kInstruments; i++)

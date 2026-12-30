@@ -8,7 +8,7 @@
 namespace zhamba {
 
 struct Message {
-	enum Type : uint8_t { PLAY, STOP, PREVIEW, PREVIEW_OFF, MUTE, ARM };
+	enum Type : uint8_t { PLAY, STOP, PREVIEW, PREVIEW_STEP, PREVIEW_OFF, MUTE, ARM };
 	Type type;
 	int16_t a, b, c, d, e;
 };
@@ -42,6 +42,8 @@ struct View {
 		bool on;
 		uint8_t strikes, inst; // the instrument that a track plays, or kNone
 	} sources[kSources];
+	float volts[kResults] = {}, gate[kResults] = {}; // what is at the logic centre's jacks
+	uint8_t rises[kResults] = {};                    // and how often each gate has gone high
 	TrackView tracks[kTracks] = {};
 	VoiceView voices[kInstruments] = {};
 
@@ -83,6 +85,7 @@ public:
 	float out(int inst, int channel) const { return engine.out(inst, channel); }
 	float resultVolts(int result) const { return engine.resultVolts(result); }
 	float resultGate(int result) const { return engine.resultGate(result); }
+	float voltsGate(int result) const { return engine.voltsGate(result); }
 	bool isPlaying() const { return engine.isPlaying(); }
 
 private:

@@ -43,6 +43,7 @@ uint8_t commandDigitMax(int command);       // and this is the largest second di
 // the logic centre makes of X and Y, two sources that its knobs choose.
 enum Source : uint8_t { SOURCE_MIN = 8, SOURCE_MAX = 9, SOURCE_A = 10, SOURCE_DIFF = 14, SOURCE_HELD = 15, kSources = 16 };
 enum Result : uint8_t { RESULT_MIN, RESULT_MAX, RESULT_DIFF, RESULT_HELD, kResults };
+enum { kFirstX = 4, kFirstY = 0 }; // what X and Y are at first: in most songs a melody and the kick
 inline bool isTrack(int source) { return source < kTracks; }
 inline bool isInput(int source) { return source >= SOURCE_A && source < SOURCE_A + 4; }
 inline int resultOf(int source) { return source < SOURCE_A ? source - SOURCE_MIN : source - SOURCE_DIFF + RESULT_DIFF; }
@@ -72,6 +73,8 @@ enum {
 	INST_TABLE = 10,
 	INST_TABLE_SPEED = 11, // ticks a row, 0 is one row a note
 	INST_ARP_SPEED = 12,
+	INST_VEL = 13, // what VEL does after the gate: 0 holds, 1 is 0 V
+	INST_LAST = INST_VEL,
 	INST_CC = 16, // five times: name (6), range, value
 	CC_SIZE = 8,
 	CC_RANGE = 6,

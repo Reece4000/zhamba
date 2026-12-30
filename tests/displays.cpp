@@ -364,7 +364,7 @@ TEST(screen_input_shows_volts_only_when_patched) {
 
 TEST(screen_logic_centre_names_its_sources) {
 	Look look;
-	const Area& v = kViews[DISPLAY_SOURCES];
+	const Area &x = kViews[DISPLAY_X], &y = kViews[DISPLAY_Y];
 	look.ed.sourceX = 3;
 	look.ed.sourceY = SOURCE_A + 1;
 	look.view.sources[3].inst = 5;
@@ -372,20 +372,24 @@ TEST(screen_logic_centre_names_its_sources) {
 	look.view.sources[3].note = kMiddleC;
 	look.draw();
 	const Palette p = look.screen.colours();
-	CHECK(look.written("X", v.x + 2, v.y + 6));
-	CHECK(look.written("Y", v.x + 64, v.y + 6));
-	CHECK(look.at(v.x, v.y) == p.inst[5]); // filled in the colour of its instrument while it sounds
-	CHECK(look.at(v.x + 62, v.y) == p.band);
+	CHECK(look.written("X", x.x + 2, x.y + 6));
+	CHECK(look.written("Y", y.x + 2, y.y + 6));
+	CHECK(look.count(x.x + x.w - 7, x.y, 7, 11, p.ink) > 0 && look.count(y.x + y.w - 7, y.y, 7, 11, p.ink) > 0); // which source
+	CHECK(look.at(x.x, x.y) == p.inst[5]); // filled in the colour of its instrument while it sounds
+	CHECK(look.at(y.x, y.y) == p.band);
+	CHECK(look.count(x.x + 11, x.y + 13, x.w - 11, 7, p.inst[5]) > 0); // the note
 	look.view.sources[3].on = false;
 	look.draw();
-	CHECK(look.at(v.x, v.y) == p.band);
-	CHECK(look.count(v.x, v.y, 11, v.h, p.inst[5]) > 0); // and in its letter when it is silent
+	CHECK(look.at(x.x, x.y) == p.band);
+	CHECK(look.count(x.x, x.y, 11, x.h, p.inst[5]) > 0); // and in its letter when it is silent
+	for (int n = 0; n < kNotes; n++) // the longest note has room beside the letter
+		CHECK(smallWidth(noteName((uint8_t) n)) <= x.w - 12);
 }
 TEST(screen_logic_centre_draws_what_was_compared) {
 	Look look;
 	const Area& v = kViews[DISPLAY_LOGIC];
 	LaneRow l = LaneRow();
-	const LaneRow::Compared x = {60.f, true, 1, 2}, y = {50.f, true, 1, 4};
+	const LaneRow::Compared x = {60.f, true, 1, 0, 2}, y = {50.f, true, 1, 1, 4};
 	l.compared[0] = x;
 	l.compared[1] = y;
 	l.on[RESULT_MAX] = true;
@@ -440,18 +444,90 @@ TEST(lamps_show_the_sources_and_what_comes_of_them) {
 	v.sources[2].on = true;
 	wait(500.);
 	CHECK(lamps[2].light > .8f);
-	v.sources[SOURCE_MIN].on = true;
-	wait(500.);
-	CHECK(lamps[Lamps::GATES + RESULT_MIN].light >= .75f);
-	v.sources[SOURCE_MIN].on = false;
-	v.sources[SOURCE_DIFF].pitch = kMiddleC + 12;
-	wait(1000.);
-	CHECK(lamps[Lamps::GATES + RESULT_MIN].light < .01f);
-	const Colour above = lamps[Lamps::VOLTS + RESULT_DIFF].colour;
-	CHECK(lamps[Lamps::VOLTS + RESULT_DIFF].light > .9f);
-	v.sources[SOURCE_DIFF].pitch = kMiddleC - 12;
+}
+TEST(lamps_beside_the_jacks_show_what_is_at_the_jacks) {
+	Look look;
+	Lamps lamps;
+	View& v = look.view;
+	double now = 1000.;
+	auto wait = [&](double ms) {
+		for (const double end = now + ms; now < end;)
+			lamps.update(look.ed, v, now += 16.);
+	};
+	const int volts = Lamps::VOLTS + RESULT_MAX, gate = Lamps::GATES + RESULT_MAX;
+	v.volts[RESULT_MAX] = .5f; // a patch that was opened: nothing has changed
 	wait(16.);
-	CHECK(lamps[Lamps::VOLTS + RESULT_DIFF].colour != above); // which of the two is higher
+	CHECK(lamps[volts].light < .3f);
+	for (int k = 0; k < kSources; k++) { // notes that leave the jacks as they are light none of their lamps
+		v.sources[k].strikes++;
+		v.sources[k].on = true;
+		v.sources[k].level = 1.f;
+	}
+	wait(16.);
+	for (int k = Lamps::VOLTS; k < Lamps::kLamps; k++)
+		CHECK(lamps[k].light < .3f);
+	v.volts[RESULT_MAX] = 2.f;
+	wait(16.);
+	CHECK(lamps[volts].light > .95f);
+	wait(1000.);
+	CHECK(lamps[volts].light > .3f && lamps[volts].light < .5f);
+	const Colour above = lamps[volts].colour;
+	v.volts[RESULT_MAX] = -2.f;
+	wait(16.);
+	CHECK(lamps[volts].colour != above);
+	v.volts[RESULT_MAX] = 0.f;
+	wait(1500.);
+	CHECK(lamps[volts].light < .01f);
+	v.gate[RESULT_MAX] = 10.f;
+	v.rises[RESULT_MAX]++;
+	wait(16.);
+	CHECK(lamps[gate].light > .95f);
+	wait(1000.);
+	CHECK_NEAR(lamps[gate].light, .7, 1e-3);
+	v.rises[RESULT_MAX]++; // struck again
+	wait(16.);
+	CHECK(lamps[gate].light > .95f);
+	v.gate[RESULT_MAX] = 0.f;
+	wait(500.);
+	CHECK(lamps[gate].light < .01f);
+	v.rises[RESULT_MAX]++; // a trigger that was over before the picture was drawn
+	wait(16.);
+	CHECK(lamps[gate].light > .95f);
+}
+TEST(lamps_beside_the_jacks_follow_a_song) { // whatever plays, a lamp gets brighter only when its jack has changed
+	for (int seed = 1; seed <= 12; seed++) {
+		Random r(seed);
+		Look look(randomSong(seed));
+		Player player;
+		player.setSampleRate(48000.f);
+		player.setSong(look.doc.song());
+		player.send(Message::PLAY, PLAY_SONG, 0, 0);
+		Lamps lamps;
+		Inputs in;
+		float light[Lamps::kLamps] = {}, volts[kResults] = {};
+		uint8_t rises[kResults] = {};
+		bool ok = true;
+		for (int n = 0; n < 600; n++) {
+			if (!r(100)) {
+				in.x = (uint8_t) Lamps::sourceAt(r(Lamps::PLACES));
+				in.y = (uint8_t) Lamps::sourceAt(r(Lamps::PLACES));
+			}
+			for (int k = 0; k < 533; k++)
+				player.process(in);
+			const View& v = player.view();
+			lamps.update(look.ed, v, 1000. + n * 11.1);
+			for (int k = 0; k < kResults; k++) {
+				const int a = Lamps::VOLTS + k, b = Lamps::GATES + k;
+				ok = ok && (lamps[a].light <= light[a] + 1e-4f || v.volts[k] != volts[k]) && (lamps[b].light <= light[b] + 1e-4f || v.rises[k] != rises[k]);
+				ok = ok && (lamps[b].light >= .7f || v.gate[k] == 0.f);
+				volts[k] = v.volts[k];
+				rises[k] = v.rises[k];
+				light[a] = lamps[a].light;
+				light[b] = lamps[b].light;
+			}
+		}
+		CHECK(ok);
+	}
 }
 TEST(screen_tempo_is_what_the_engine_says) {
 	Look look;
@@ -596,11 +672,14 @@ TEST(screen_takes_anything) {
 				v.sources[k] = q;
 			}
 			for (LaneRow::Compared& q : lane.compared) {
-				const LaneRow::Compared z = {(float) (r(400) - 200), r(2) > 0, (uint8_t) r(256), (uint8_t) (r(4) ? r(kInstruments) : kNone)};
+				const LaneRow::Compared z = {(float) (r(400) - 200), r(2) > 0, (uint8_t) r(256), (uint8_t) Lamps::sourceAt(r(Lamps::PLACES)), (uint8_t) (r(4) ? r(kInstruments) : kNone)};
 				q = z;
 			}
 			for (int k = 0; k < kResults; k++) {
 				lane.strikes[k] = (uint8_t) r(256);
+				v.volts[k] = (float) (r(200) - 100) / 10.f;
+				v.gate[k] = 10.f * (float) r(2);
+				v.rises[k] = (uint8_t) r(256);
 				lane.on[k] = r(2) > 0;
 			}
 			look.ed.sourceX = Lamps::sourceAt(r(Lamps::PLACES));

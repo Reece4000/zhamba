@@ -20,6 +20,7 @@ static const char* const kTypes[] = {"---", "AHD", "ADSR", "LFO"};
 static const char* const kShapes[] = {"SIN", "TRI", "DOWN", "UP", "SQR", "RND"};
 static const char* const kTrigs[] = {"FREE", "RETR", "ONCE"};
 static const char* const kInputs[] = {"A", "B", "C", "D"};
+static const char* const kAfterGate[] = {"HOLD", "GATE"};
 static const char* const kOnOff[] = {"OFF", "ON"};
 static const char* const kOctaves[] = {"V/OCT", "1 OCT", "2 OCT", "3 OCT", "4 OCT", "5 OCT"};
 static const char* const kScaleNames[] = {"CHROMATIC", "MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "LOCRIAN", "HARM MINOR", "MELO MINOR",
@@ -131,7 +132,7 @@ Editor::Fields Editor::fields() const {
 		row(name);
 		row({number(i + INST_TRANSPOSE, "TRANSPOSE", 62, -60, 60, 0, Field::TRANSPOSE), number(i + INST_GATE, "GATE", 220, 0, 255, 0, Field::GATE)});
 		row({number(i + INST_TABLE, "TABLE", 62, 0, kTables - 1, inst, Field::TABLE), number(i + INST_TABLE_SPEED, "TABLE SPEED", 220, 0, 255, 1)});
-		row({number(i + INST_ARP_SPEED, "ARP SPEED", 62, 1, 255, 1)});
+		row({number(i + INST_ARP_SPEED, "ARP SPEED", 62, 1, 255, 1), list(i + INST_VEL, "VEL", 220, kAfterGate)});
 		for (int c = 0; c < kCcs; c++) {
 			std::vector<Field> r;
 			const int o = Song::cc(inst, c, 0);
@@ -216,7 +217,8 @@ void Editor::press(Key k) {
 				return paste();
 			if (isHeld(KEY_OPTION))
 				return cut();
-			return edit();
+			edit();
+			return previewStep();
 		case KEY_OPTION:
 			if (isHeld(KEY_EDIT)) {
 				stopPreview();
@@ -258,7 +260,7 @@ void Editor::press(Key k) {
 				unfresh();
 				stopPreview();
 				if (screen == SCREEN_INST || screen == SCREEN_MODS || screen == SCREEN_TABLE)
-					return preview(last[NOTE], 100);
+					return preview();
 				return toggleArm();
 			}
 			return play(isHeld(KEY_SHIFT));
@@ -310,8 +312,17 @@ void Editor::arrow(Key k, bool repeated) {
 	fresh = wiping = false;
 	if (picking)
 		return movePick(dx, dy);
-	if (isHeld(KEY_EDIT))
-		return selecting ? shift(dx, dy) : change(dx, -dy);
+	if (isHeld(KEY_EDIT)) {
+		if (selecting)
+			return shift(dx, dy);
+		uint8_t was[9];
+		const uint8_t* step = doc.song().b + Song::step(phrase, cursors[SCREEN_PHRASE].row);
+		std::memcpy(was, step, sizeof was);
+		change(dx, -dy);
+		if (picking || std::memcmp(was, step, sizeof was))
+			previewStep();
+		return;
+	}
 	if (isHeld(KEY_SHIFT) && !selecting) {
 		const int to = leadsTo(screen, k);
 		if (repeated || to < 0)
@@ -611,8 +622,6 @@ void Editor::edit() {
 			else if (v != kOff)
 				last[NOTE] = v;
 			pointInst();
-			if (at(c.off) < kNotes)
-				preview(at(c.off), at(c.off + 1));
 			break;
 		case INST:
 			if (v == kNone)
@@ -678,7 +687,7 @@ void Editor::change(int dx, int dy) {
 				return;
 			set(c.off, n);
 			last[NOTE] = n;
-			return preview(n, at(c.off + 1));
+			return;
 		}
 		case CMD:
 			if (dy)
@@ -1064,18 +1073,25 @@ void Editor::newSong() {
 
 // ---- Playing.
 
-void Editor::preview(int note, int vel) {
+void Editor::preview() { // the instrument
 	stopPreview();
-	if (screen == SCREEN_PHRASE && (playing || !at(Song::proj(PROJ_PREVIEW))))
+	previewing = true;
+	message(Message::PREVIEW, inst, last[NOTE] + s8(at(Song::proj(PROJ_TRANSPOSE))), 100);
+}
+
+// On PHRASE, whatever Edit changes in a step is heard at once, for as long as it is held.
+void Editor::previewStep() {
+	stopPreview();
+	if (screen != SCREEN_PHRASE || playing || selecting || picking || !at(Song::proj(PROJ_PREVIEW)))
 		return;
-	previewing = inst;
-	message(Message::PREVIEW, inst, note + s8(at(Song::proj(PROJ_TRANSPOSE))), vel > 127 ? 100 : vel);
+	previewing = true;
+	message(Message::PREVIEW_STEP, phrase, cursor().row, inst);
 }
 
 void Editor::stopPreview() {
-	if (previewing >= 0)
-		message(Message::PREVIEW_OFF, previewing);
-	previewing = -1;
+	if (previewing)
+		message(Message::PREVIEW_OFF);
+	previewing = false;
 }
 
 void Editor::play(bool song) {
@@ -1286,8 +1302,10 @@ std::string Editor::info() const {
 			return v ? counted(v, "tick") + " a table row" : "One table row a note";
 		if (label == "ARP SPEED")
 			return counted(v, "tick") + " an arpeggio note";
+		if (f.list == kAfterGate)
+			return v ? "VEL goes to 0 V with the gate" : "VEL holds after the gate, for releases";
 		if (label == "VALUE")
-			return (f.cc ? format("CC%d", f.cc) : "MOD") + format(" %.1f V when play starts", doc.song().ccVolts(inst, f.cc, v));
+			return (f.cc ? format("CC%d", f.cc) : "MOD") + format(" %.1f V at the start of every note", doc.song().ccVolts(inst, f.cc, v));
 		if (label == "ATTACK" || label == "HOLD" || label == "DECAY" || label == "RELEASE") {
 			std::string word = label;
 			for (size_t i = 1; i < word.size(); i++)

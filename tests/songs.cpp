@@ -40,9 +40,9 @@ TEST(save_and_load_every_instrument) {
 	}
 	const std::vector<std::string> lines = s.save();
 	auto has = [&](const std::string& l) { return std::find(lines.begin(), lines.end(), l) != lines.end(); };
-	CHECK(has("INST 9 \"J       \" 09 00 09 01 01")); // numbers are hexadecimal, here too
-	CHECK(has("INST A \"K       \" 0A 00 0A 01 01"));
-	CHECK(has("INST B \"L       \" 0B 00 0B 01 01"));
+	CHECK(has("INST 9 \"J       \" 09 00 09 01 01 00")); // numbers are hexadecimal, here too
+	CHECK(has("INST A \"K       \" 0A 00 0A 01 01 00"));
+	CHECK(has("INST B \"L       \" 0B 00 0B 01 01 00"));
 	Song back;
 	CHECK(back.load(lines));
 	CHECK(back == s);
@@ -54,6 +54,19 @@ TEST(save_and_load_every_instrument) {
 	const Song was = back;
 	CHECK(back.load({"ZHAMBA 1", "INST 7 \"SEVEN\" 00 00 07 01 01", "INST C \"NO\" 01 01 01 01 01", "CC C 0 \"NO\" 01 01", "MOD 10 0 01 01 01"}));
 	CHECK(back == was);
+}
+
+TEST(load_a_song_from_before_vel_had_a_choice) { // VEL holds there, as it did
+	Song s;
+	CHECK(s.load({"ZHAMBA 1", "INST 1 \"OLD\" 00 03 01 01 02"}));
+	CHECK_EQ((int) s.b[Song::inst(1, INST_ARP_SPEED)], 2);
+	CHECK_EQ((int) s.b[Song::inst(1, INST_VEL)], 0);
+	CHECK(s.load({"ZHAMBA 1", "INST 1 \"NEW\" 00 03 01 01 02 01", "INST 2 \"ODD\" 00 03 01 01 02 77"}));
+	CHECK_EQ((int) s.b[Song::inst(1, INST_VEL)], 1);
+	CHECK_EQ((int) s.b[Song::inst(2, INST_VEL)], 1);
+	Song back;
+	CHECK(back.load(s.save()));
+	CHECK(back == s);
 }
 
 TEST(load_survives_a_damaged_song) {

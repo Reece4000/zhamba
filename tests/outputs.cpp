@@ -129,7 +129,99 @@ TEST(mute_and_preview) {
 	p.run(10);
 	CHECK_NEAR(p.out(CH_PITCH, 2), 1., 1e-5);
 	CHECK_NEAR(p.out(CH_GATE, 2), 10., 0.);
-	p.engine.previewOff(2);
+	p.engine.previewOff();
 	p.run(1);
 	CHECK_NEAR(p.out(CH_GATE, 2), 0., 0.);
+}
+
+// ---- A new note starts from the instrument's own values.
+TEST(outputs_what_a_command_sets_lasts_until_the_next_note) {
+	Rig r({"CC 0 0 \"\" 00 20", "CC 0 1 \"\" 00 40", "PHRASE 0 0 C-4 64 0 MOD 80 CC1 FF", "PHRASE 0 1 --- -- -- CC1 C0", "PHRASE 0 2 C-4 64 0", "PHRASE 0 3 D-4 -- --", "PHRASE 0 4 C-4 64 0 CC1 10",
+		"PHRASE 0 5 C-4 64 0 RET 02 MOD 90"});
+	const float mod = 32 / 25.5f, cc1 = 64 / 25.5f;
+	r.phrase().run(3000);
+	CHECK_NEAR(r.out(CH_MOD), 128 / 25.5, 1e-4);
+	CHECK_NEAR(r.out(CH_CC1), 10., 1e-4);
+	r.run(6000); // no new note: it goes on from there
+	CHECK_NEAR(r.out(CH_MOD), 128 / 25.5, 1e-4);
+	CHECK_NEAR(r.out(CH_CC1), 192 / 25.5, 1e-4);
+	r.run(6000);
+	CHECK_NEAR(r.out(CH_MOD), mod, 1e-4);
+	CHECK_NEAR(r.out(CH_CC1), cc1, 1e-4);
+	r.run(12000);
+	CHECK_NEAR(r.out(CH_MOD), mod, 1e-4);
+	CHECK_NEAR(r.out(CH_CC1), 16 / 25.5, 1e-4);
+	r.run(8500); // a note that RET strikes again is still the same one
+	CHECK(r.at().size() > 5);
+	CHECK_NEAR(r.out(CH_MOD), 144 / 25.5, 1e-4);
+}
+TEST(outputs_velocity_holds_or_goes_with_the_gate) {
+	Rig r({"INST 0 \"A\" 00 02 -- 01 01 00", "INST 1 \"B\" 00 02 -- 01 01 01", "SONG 0 00 01", "CHAIN 0 0 00 00", "CHAIN 1 0 01 00", "PHRASE 0 0 C-4 7F 0", "PHRASE 1 0 C-4 7F 1"});
+	r.playSong().run(1500);
+	CHECK_NEAR(r.out(CH_VEL, 0), 10., 1e-4);
+	CHECK_NEAR(r.out(CH_VEL, 1), 10., 1e-4);
+	r.run(1000);
+	CHECK_NEAR(r.out(CH_GATE, 1), 0., 0.);
+	CHECK_NEAR(r.out(CH_VEL, 0), 10., 1e-4);
+	CHECK_NEAR(r.out(CH_VEL, 1), 0., 0.);
+}
+
+// ---- A step that is played by hand sounds as it does in the song.
+static void byHand(Rig& r, int row, int inst, long samples) { // within run(), so that the note is counted
+	const long at = r.now;
+	r.before = [&r, row, inst, at](long now) {
+		if (now == at)
+			r.engine.previewStep(0, row, inst);
+	};
+	r.run(samples);
+	r.before = nullptr;
+}
+TEST(preview_of_a_step_is_as_the_song_plays_it) {
+	const std::vector<std::string> song = {"INST 0 \"A\" 00 08 05 01 01 00", "CC 0 0 \"\" 00 20", "TABLE 5 0 00 -- CC2 44", "TABLE 5 2 03 40", "PHRASE 0 0 C-4 60 0 MOD 80", "PHRASE 0 3 E-4 50 0 ARP 47 CC1 C0 RET 13",
+		"PHRASE 0 6 G-4 -- 0 KIL 03 VEL 22", "PHRASE 0 9 A-3 70 0 VIB 4F TBL 05", "PHRASE 0 C C-5 10 0 REP 10 CC1 C0", "PHRASE 0 D C-5 10 0 REP 10 REP 05"};
+	for (int row : {0, 3, 6, 9, 12, 13}) {
+		Rig played(song), hand(song);
+		played.phrase().run(6000 * row);
+		hand.engine.previewStep(0, row, 0);
+		bool same = true;
+		for (int n = 0; n < 5900; n++) {
+			played.run(1);
+			hand.run(1);
+			for (int c = 0; c < kChannels; c++)
+				same = same && (std::fabs(played.out(c) - hand.out(c)) < 1e-4f || (c == CH_GATE && n < 60) || (row >= 9 && c == CH_PITCH)); // the note before has its gap, and vibrato goes on turning
+		}
+		CHECK(same);
+	}
+}
+TEST(preview_of_a_step_leaves_out_what_it_can_not_hear) {
+	Rig r({"PHRASE 0 0 C-4 60 0 CHA 01", "PHRASE 0 1 C-4 60 0 IFH 30", "PHRASE 0 2 C-4 64 0 INP 50", "PHRASE 0 3 C-4 64 0 NTE 20", "PHRASE 0 4 C-4 64 0 TMP FF", "PHRASE 0 5 C-4 64 0 HOP FF DEL 04", "PHRASE 0 6 OFF -- --", "PHRASE 0 8 --- -- -- CC1 40",
+		"PHRASE 0 9 --- -- -- NTE A0"});
+	r.in.in[0] = 1.f;
+	for (int row = 0; row < 10; row++) {
+		r.hits.clear();
+		byHand(r, row, 0, 2500);
+		CHECK_EQ(r.hits.size(), row < 6 || row == 9 ? 1u : 0u);
+		if (row < 6 && r.hits.size())
+			CHECK_NEAR(r.hits[0].volts, 0., 1e-5);
+		if (row == 9 && r.hits.size())
+			CHECK_NEAR(r.hits[0].volts, 1., 1e-5); // an input can be read at any time
+		r.engine.previewOff();
+		r.run(2500);
+		CHECK_NEAR(r.out(CH_GATE), 0., 0.);
+	}
+	CHECK_NEAR(r.engine.shownTempo(), 120., 1e-6);
+	r.phrase().run(100); // and into a song that plays it doesn't sound
+	r.hits.clear();
+	byHand(r, 3, 0, 100);
+	CHECK_EQ(r.hits.size(), 0u);
+}
+TEST(preview_of_a_step_knows_the_rows_above) { // the instrument, TSP and REP
+	Rig r({"PHRASE 0 0 C-4 64 2 TSP 05 CC1 10", "PHRASE 0 1 C-4 -- -- --- 00 REP 20", "PHRASE 0 2 D-4 64 --"});
+	byHand(r, 2, 7, 100);
+	CHECK_EQ(r.at(2).size(), 1u);
+	CHECK_EQ(r.notes(2)[0], 7);
+	CHECK_NEAR(r.out(CH_CC1, 2), 0x50 / 25.5, 1e-4);
+	Rig alone({"PHRASE 0 2 D-4 64 --"}); // nobody above names one
+	byHand(alone, 2, 7, 100);
+	CHECK_EQ(alone.at(7).size(), 1u);
 }

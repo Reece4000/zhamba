@@ -98,20 +98,32 @@ TEST(editor_notes_keep_to_the_scale) {
 	CHECK_EQ(d.get(Song::step(0, 0)), 47);
 }
 
-TEST(editor_a_note_sounds_while_edit_is_down) {
+TEST(editor_a_step_sounds_while_edit_is_down) {
 	Desk d;
-	d.down('E');
-	CHECK_EQ(d.count(Message::PREVIEW), 1);
+	d.at(2, 0).down('E');
+	CHECK_EQ(d.count(Message::PREVIEW_STEP), 1);
 	CHECK_EQ(d.count(Message::PREVIEW_OFF), 0);
+	CHECK_EQ((int) d.sent.back().b, 2); // the row
 	d.up('E');
 	CHECK_EQ(d.count(Message::PREVIEW_OFF), 1);
+	for (int col = 1; col < 9; col++) { // whatever is changed in the step is heard
+		d.sent.clear();
+		d.at(2, col).hold('E', col == 3 || col == 5 || col == 7 ? "R" : "U");
+		CHECK_EQ(d.count(Message::PREVIEW_STEP), 2);
+		CHECK_EQ(d.count(Message::PREVIEW_OFF), 2);
+	}
+	d.sent.clear();
+	d.doc.set(Song::step(0, 2) + 1, 127);
+	d.at(2, 1).hold('E', "U"); // it can't go higher: that is no change
+	CHECK_EQ(d.count(Message::PREVIEW_STEP), 1);
+	d.sent.clear();
 	d.ed.setPlaying(true, PLAY_PHRASE); // but not into a phrase that plays
-	d.tap("E");
-	CHECK_EQ(d.count(Message::PREVIEW), 1);
+	d.at(2, 0).tap("E");
+	CHECK_EQ(d.count(Message::PREVIEW_STEP), 0);
 	d.ed.setPlaying(false, PLAY_PHRASE);
 	d.doc.set(Song::proj(PROJ_PREVIEW), 0);
 	d.tap("E");
-	CHECK_EQ(d.count(Message::PREVIEW), 1);
+	CHECK_EQ(d.count(Message::PREVIEW_STEP), 0);
 }
 
 TEST(editor_copy_and_paste) {

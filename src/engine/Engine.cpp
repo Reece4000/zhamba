@@ -34,6 +34,8 @@ Engine::Engine() : song(&kEmptySong) {
 			s.rel = -1.;
 		}
 	}
+	for (int64_t& t : struckAt)
+		t = INT64_MIN / 2;
 	for (Row& r : pending)
 		r = Row();
 	resetTracks();
@@ -182,6 +184,27 @@ void Engine::look() {
 		sources[sourceOf(i)] = r[i];
 }
 
+// X or Y is another source than a moment ago. That strikes nothing, unless a note began there within the last millisecond:
+// a CV that comes with a note arrives a sample or two after it.
+void Engine::chooseSources() {
+	const int chosen[2] = {in.x, in.y};
+	for (int i = 0; i < 2; i++) {
+		const int k = chosen[i];
+		if (logic.from[i] == k)
+			continue;
+		if (logic.from[i] >= 0) {
+			if (isTrack(k))
+				hearTrack(k);
+			else
+				hearInput(k - SOURCE_A);
+			logic.was[i] = heardNow(k);
+			if (samples - struckAt[k] <= gapLength())
+				logic.was[i].on = false;
+		}
+		logic.from[i] = k;
+	}
+}
+
 // The logic centre moves on: after every tick, and for every sample between them.
 void Engine::compare() {
 	const int from[2] = {in.x, in.y};
@@ -192,9 +215,6 @@ void Engine::compare() {
 		else
 			hearInput(from[i] - SOURCE_A);
 		now[i] = heardNow(from[i]);
-		if (logic.from[i] >= 0 && logic.from[i] != from[i]) // to turn a knob is not to strike a note
-			logic.was[i] = now[i];
-		logic.from[i] = from[i];
 	}
 	const bool x = struck(now[0], logic.was[0]), y = struck(now[1], logic.was[1]);
 	Heard r[kResults];
@@ -204,11 +224,13 @@ void Engine::compare() {
 		if (r[i].on && (!was || (i == RESULT_HELD ? y : x || y))) {
 			logic.strikes[i]++;
 			if (logic.gate[i] > 0.f)
-				logic.gap[i] = std::max(1, roundInt(sampleRate * .001));
+				logic.gap[i] = gapLength();
 		}
 		r[i].strikes = logic.strikes[i];
 		logic.result[i] = r[i];
 	}
+	if (y && logic.heldGate > 0.f)
+		logic.heldGap = gapLength();
 	logic.was[0] = now[0];
 	logic.was[1] = now[1];
 }
@@ -220,10 +242,16 @@ void Engine::outputResults() {
 		// while one of its tracks is silent MIN waits, so that a voice patched to MIN and AND fades out on its own note
 		if (i != RESULT_MIN || (logic.was[0].counts() && logic.was[1].counts()))
 			logic.volts[i] = clamp((r.pitch - kMiddleC) / 12.f, -10.f, 10.f);
-		logic.gate[i] = r.on && !logic.gap[i] ? 10.f : 0.f;
+		const float gate = r.on && !logic.gap[i] ? 10.f : 0.f;
+		if (gate > logic.gate[i])
+			logic.rises[i]++;
+		logic.gate[i] = gate;
 		if (logic.gap[i])
 			logic.gap[i]--;
 	}
+	logic.heldGate = logic.was[1].on && !logic.heldGap ? 10.f : 0.f;
+	if (logic.heldGap)
+		logic.heldGap--;
 }
 
 // How much of a command is left when an input gives it an amount: none of it at 0, what is written at 1.
@@ -461,7 +489,8 @@ void Engine::advance(Track& t) {
 }
 
 // Reads the three commands at an offset and works out what they do to each other. A track's REPs are carried on; a table has none.
-Engine::Row Engine::resolve(int off, Track* t) {
+// By hand, a step is played while the song stands: then it can't hear other tracks, and chance and conditions don't keep it silent.
+Engine::Row Engine::resolve(int off, Track* t, bool byHand) {
 	Row r = Row();
 	r.srcVel = -1.f;
 	r.note = r.vel = r.inst = kNone;
@@ -518,7 +547,10 @@ Engine::Row Engine::resolve(int off, Track* t) {
 			}
 		}
 		else if (r.cmd[j] == CMD_INP) {
-			const Listen l = listen(amongItsKind(source[j], r.value[j]), j ? r.value[j - 1] : 0);
+			const int from = amongItsKind(source[j], r.value[j]);
+			if (byHand && !isInput(from >> 4))
+				continue;
+			const Listen l = listen(from, j ? r.value[j - 1] : 0);
 			const float a = amount(l);
 			if (!j) {
 				r.srcVel = a;
@@ -538,7 +570,7 @@ Engine::Row Engine::resolve(int off, Track* t) {
 		if (commandReadsSource(r.cmd[j]))
 			r.value[j] = amongItsKind(source[j], r.value[j]);
 	// then the two that decide whether what stands to their left happens
-	for (int j = 0; j < kColumns; j++) {
+	for (int j = 0; j < kColumns && !byHand; j++) {
 		if (r.cmd[j] == CMD_CHA) {
 			if (r.value[j] != 255 && random() * 255. >= r.value[j])
 				r.cut = j + 1;
@@ -675,10 +707,47 @@ int Engine::transposed(const Track& t, int note) const {
 	return clamp<int>(song->quantize((float) (note + t.tsp + t.chainTsp + s8(b()[Song::proj(PROJ_TRANSPOSE)]))), 0, kNotes - 1);
 }
 
+Engine::Struck Engine::strike(Track& t, Row& r, bool byHand) {
+	Struck s = {r.note, r.vel, r.inst, 0, r.inst != kNone};
+	for (int j = 0; j < kColumns; j++) {
+		const int value = r.value[j], y = value & 15;
+		switch (r.cmd[j]) {
+			case CMD_TSP: t.tsp = s8((uint8_t) value); break;
+			case CMD_TMP:
+				if (!byHand)
+					bpm = clamp<int>(value, kMinTempo, 255);
+				break;
+			case CMD_SLD: s.slide = value; break;
+			case CMD_INS:
+				s.trig = s.trig || s.note != kNone;
+				s.inst = std::min(value, kInstruments - 1);
+				break;
+			case CMD_NTE: {
+				if (byHand && !isInput(value >> 4))
+					break;
+				const Heard& from = read(value >> 4);
+				const float want = clamp(y ? (s.note < kNotes ? s.note : t.note) + from.level * y * 12.f : from.note, -200.f, 400.f);
+				if (!y && from.transposed) // a note that sounds is in the scale and the key already: the project mustn't move it twice
+					s.note = clamp<int>(roundInt(want) - s8(b()[Song::proj(PROJ_TRANSPOSE)]), 0, kNotes - 1);
+				else
+					s.note = clamp<int>(song->quantize(want), 0, kNotes - 1);
+				s.trig = true;
+				r.touched |= 8;
+				break;
+			}
+		}
+	}
+	if (s.inst != kNone)
+		t.inst = s.inst;
+	if (r.srcVel >= 0.f && (s.trig || s.note < kNotes || s.vel != kNone))
+		s.vel = roundInt((s.vel == kNone ? 100 : s.vel) * (double) r.srcVel);
+	if (s.note < kNotes && r.srcRandom)
+		s.note = clamp<int>(song->quantize((float) (s.note + r.srcRandom)), 0, kNotes - 1);
+	return s;
+}
+
 void Engine::runRow(int n, Row& r) {
 	Track& t = tracks[n];
-	int note = r.note, inst = r.inst, vel = r.vel, slide = 0;
-	bool trig = inst != kNone;
 	StepShown show;
 	show.track = (uint8_t) n;
 	show.phrase = (uint8_t) r.phrase;
@@ -686,35 +755,12 @@ void Engine::runRow(int n, Row& r) {
 	show.cut = (uint8_t) r.cut;
 	show.note = show.vel = show.inst = kNone;
 	std::memcpy(show.value, r.value, sizeof show.value);
-	for (int j = 0; j < kColumns; j++) {
-		const int value = r.value[j], y = value & 15;
-		switch (r.cmd[j]) {
-			case CMD_TSP: t.tsp = s8((uint8_t) value); break;
-			case CMD_TMP: bpm = clamp<int>(value, kMinTempo, 255); break;
-			case CMD_SLD: slide = value; break;
-			case CMD_INS:
-				trig = trig || note != kNone;
-				inst = std::min(value, kInstruments - 1);
-				show.inst = (uint8_t) inst;
-				break;
-			case CMD_NTE: {
-				const Heard& from = read(value >> 4);
-				const float want = clamp(y ? (note < kNotes ? note : t.note) + from.level * y * 12.f : from.note, -200.f, 400.f);
-				if (!y && from.transposed) // a note that sounds is in the scale and the key already: the project mustn't move it twice
-					note = clamp<int>(roundInt(want) - s8(b()[Song::proj(PROJ_TRANSPOSE)]), 0, kNotes - 1);
-				else
-					note = clamp<int>(song->quantize(want), 0, kNotes - 1);
-				trig = true;
-				r.touched |= 8;
-				break;
-			}
-		}
-	}
-	if (inst != kNone)
-		t.inst = inst;
+	const Struck struck = strike(t, r, false);
+	const int note = struck.note, vel = struck.vel;
+	for (int j = 0; j < kColumns; j++)
+		if (r.cmd[j] == CMD_INS)
+			show.inst = (uint8_t) struck.inst;
 	Voice* v = t.inst < kInstruments ? &voices[t.inst] : nullptr;
-	if (r.srcVel >= 0.f && (trig || note < kNotes || vel != kNone))
-		vel = roundInt((vel == kNone ? 100 : vel) * (double) r.srcVel);
 	show.touched = (uint8_t) r.touched;
 
 	if (t.skip == r.row) // it was played by hand a moment ago
@@ -725,8 +771,6 @@ void Engine::runRow(int n, Row& r) {
 	}
 	else if (!(muted >> n & 1)) {
 		if (note != kNone) {
-			if (r.srcRandom)
-				note = clamp<int>(song->quantize((float) (note + r.srcRandom)), 0, kNotes - 1);
 			t.note = note;
 			if (r.touched & 8)
 				show.note = (uint8_t) note;
@@ -735,15 +779,15 @@ void Engine::runRow(int n, Row& r) {
 			t.vel = vel;
 		if (r.touched & 16)
 			show.vel = (uint8_t) vel;
-		if (trig) {
+		if (struck.trig) {
 			if (vel == kNone)
 				t.vel = 100;
 			if (v)
-				trigger(*v, n, transposed(t, t.note), t.vel, slide);
+				trigger(*v, n, transposed(t, t.note), t.vel, struck.slide);
 		}
 		else if (v && note != kNone && v->owner == n) {
 			v->root = transposed(t, t.note);
-			pitchTo(*v, (float) v->root, slide);
+			pitchTo(*v, (float) v->root, struck.slide);
 		}
 		else if (v && vel != kNone && v->owner == n)
 			v->vel = vel;
@@ -776,6 +820,8 @@ void Engine::trigger(Voice& v, int owner, int note, int vel, int slide) {
 	for (Listen& l : v.live)
 		l = Listen();
 	v.kill = p[INST_GATE];
+	for (int c = 0; c < kCcs; c++) // what commands set belongs to the note before
+		v.cc[c] = song->ccVolts(index(v), c, p[INST_CC + c * CC_SIZE + CC_VALUE]);
 	v.root = note;
 	pitchTo(v, (float) note, slide);
 	fire(v);
@@ -800,11 +846,13 @@ void Engine::pitchTo(Voice& v, float note, int slide) {
 
 void Engine::fire(Voice& v) {
 	if (v.high) // a gate that is still up falls for a millisecond, so that the next module sees it rise
-		v.gap = std::max(1, roundInt(sampleRate * .001));
+		v.gap = gapLength();
 	v.gate = true;
 	v.trig++;
-	if (v.owner >= 0)
+	if (v.owner >= 0) {
 		strikes[v.owner]++;
+		struckAt[v.owner] = samples;
+	}
 	for (ModState& s : v.mod) {
 		s.t = 0.;
 		s.rel = -1.;
@@ -962,6 +1010,17 @@ int Engine::tableRow(Voice& v) {
 
 // In a tick everything has its turn, and nothing depends on which track or instrument comes first: what a command reads was
 // there before its turn began.
+void Engine::stepTable(Voice& v) {
+	if (v.table < 0 || !v.gate)
+		return;
+	if (v.tableWait <= 0) {
+		const int speed = b()[Song::inst(index(v), INST_TABLE_SPEED)];
+		const int longer = tableRow(v);
+		v.tableWait = speed ? speed + longer : kForever; // with no speed, a row for every note
+	}
+	v.tableWait--;
+}
+
 void Engine::tick() {
 	look();
 	for (Voice& v : voices) {
@@ -1016,16 +1075,8 @@ void Engine::tick() {
 		songTicks++;
 	}
 	look();
-	for (Voice& v : voices) {
-		if (v.table < 0 || !v.gate)
-			continue;
-		if (v.tableWait <= 0) {
-			const int speed = b()[Song::inst(index(v), INST_TABLE_SPEED)];
-			const int longer = tableRow(v);
-			v.tableWait = speed ? speed + longer : kForever; // with no speed, a row for every note
-		}
-		v.tableWait--;
-	}
+	for (Voice& v : voices)
+		stepTable(v);
 	for (int n = 0; n < kTracks; n++) // another hand may take the instrument before the next tick
 		hearTrack(n);
 	compare();
@@ -1047,20 +1098,58 @@ void Engine::setArmed(int track, int inst) {
 	recPhrase = -1;
 }
 
+// A note that is played while the song stands: its table's first row belongs to it, and the next tick is a whole one later.
+void Engine::soundNow(Voice& v) {
+	if (playing)
+		return;
+	stepTable(v);
+	if (!in.clockPatched)
+		phase = tickLength();
+}
+
 void Engine::preview(int i, int note, int vel) {
 	if (i < 0 || i >= kInstruments)
 		return;
 	Voice& v = voices[i];
 	trigger(v, -1, clamp<int>(note, 0, kNotes - 1), clamp(vel, 0, 127), 0);
 	v.kill = 0;
-	if (!playing)
-		for (int c = 0; c < kCcs; c++)
-			v.cc[c] = song->ccVolts(i, c, b()[Song::cc(i, c, CC_VALUE)]);
+	soundNow(v);
 }
 
-void Engine::previewOff(int i) {
-	if (i >= 0 && i < kInstruments && voices[i].owner < 0)
-		gateOff(voices[i]);
+// A step by itself, as the song would play it: with its commands and its instrument's gate and table, and with what the rows
+// above it leave to it, which is their instrument, TSP and REP.
+void Engine::previewStep(int phrase, int row, int inst) {
+	if (playing || phrase < 0 || phrase >= kPhrases || row < 0 || row >= kSteps)
+		return;
+	Track t = Track();
+	t.inst = clamp(inst, 0, kInstruments - 1);
+	t.note = kMiddleC;
+	const int before = reads;
+	for (int k = 0; k <= row; k++) {
+		const int off = Song::step(phrase, k);
+		reads = before; // only what the step itself reads is shown
+		Row r = resolve(off + 3, &t, true);
+		r.note = b()[off];
+		r.vel = b()[off + 1];
+		r.inst = b()[off + 2];
+		const Struck s = strike(t, r, true);
+		if (s.note < kNotes)
+			t.note = s.note;
+		if (k < row || s.note == kOff || (!s.trig && s.note == kNone))
+			continue;
+		Voice& v = voices[t.inst];
+		trigger(v, -1, transposed(t, t.note), s.vel == kNone ? 100 : s.vel, s.slide);
+		for (int j = 0; j < kColumns; j++)
+			if (r.cmd[j])
+				exec(v, r.cmd[j], r.value[j], true, r.live[j]);
+		soundNow(v);
+	}
+}
+
+void Engine::previewOff() {
+	for (Voice& v : voices)
+		if (v.owner < 0)
+			gateOff(v);
 }
 
 // A gate at the recording input plays a note at once and sends it off to be written at the nearest step.
@@ -1224,7 +1313,7 @@ void Engine::render(Voice& v, double dt) {
 	else
 		v.out[CH_GATE] = v.gate ? 10.f : 0.f;
 	v.high = v.out[CH_GATE] > 0.f;
-	v.out[CH_VEL] = clamp(vel, 0.f, 1.f) * 10.f;
+	v.out[CH_VEL] = v.gate || !p[INST_VEL] ? clamp(vel, 0.f, 1.f) * 10.f : 0.f; // it holds, so that a release can fade out, or it goes with the gate
 	v.level = v.gate || shaped ? v.out[CH_VEL] / 10.f : 0.f;
 	for (int c = 0; c < kCcs; c++) {
 		const bool both = p[INST_CC + c * CC_SIZE + CC_RANGE];
@@ -1238,9 +1327,17 @@ void Engine::process(const Inputs& inputs) {
 		if (!std::isfinite(v))
 			v = 0.f;
 	if (!isTrack(in.x) && !isInput(in.x))
-		in.x = 0;
+		in.x = kFirstX;
 	if (!isTrack(in.y) && !isInput(in.y))
-		in.y = 1;
+		in.y = kFirstY;
+	samples++;
+	for (int k = 0; k < 4; k++) {
+		const bool high = in.in[k] >= 1.f;
+		if (high && !inputHigh[k])
+			struckAt[SOURCE_A + k] = samples;
+		inputHigh[k] = high;
+	}
+	chooseSources();
 	if (armed >= 0)
 		record();
 	const double length = tickLength();
@@ -1266,6 +1363,7 @@ void Engine::process(const Inputs& inputs) {
 			row.compared[i].note = h.pitch;
 			row.compared[i].counts = h.counts();
 			row.compared[i].strikes = h.strikes;
+			row.compared[i].source = (uint8_t) logic.from[i];
 			row.compared[i].inst = (uint8_t) (isTrack(logic.from[i]) ? tracks[logic.from[i]].inst : kNone);
 		}
 		for (int i = 0; i < kResults; i++) {

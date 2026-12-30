@@ -16,7 +16,8 @@ void Player::process(const Inputs& in) {
 			case Message::PLAY: engine.play((PlayMode) m.a, m.b, m.c, m.d, m.e); break;
 			case Message::STOP: engine.stop(); break;
 			case Message::PREVIEW: engine.preview(m.a, m.b, m.c); break;
-			case Message::PREVIEW_OFF: engine.previewOff(m.a); break;
+			case Message::PREVIEW_STEP: engine.previewStep(m.a, m.b, m.c); break;
+			case Message::PREVIEW_OFF: engine.previewOff(); break;
 			case Message::MUTE: engine.setMute(m.a); break;
 			case Message::ARM: engine.setArmed(m.a, m.b); break;
 		}
@@ -52,6 +53,11 @@ void Player::writeView(const Inputs& in) {
 		v.on = h.on;
 		v.strikes = h.strikes;
 		v.inst = (uint8_t) (isTrack(k) ? engine.track(k).inst : kNone);
+	}
+	for (int r = 0; r < kResults; r++) {
+		w.volts[r] = engine.resultVolts(r);
+		w.gate[r] = engine.resultGate(r);
+		w.rises[r] = engine.resultRises(r);
 	}
 	for (int i = 0; i < kTracks; i++) {
 		const Engine::Track& t = engine.track(i);

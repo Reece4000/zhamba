@@ -76,7 +76,7 @@ public:
 	int songTop = 0;
 	int track = 0, chain = 0, phrase = 0, inst = 0, table = 0, groove = 0;
 	int muted = 0, armed = -1;
-	int sourceX = 0, sourceY = 1; // where the logic centre's knobs are
+	int sourceX = kFirstX, sourceY = kFirstY; // where the logic centre's knobs are
 	bool picking = false;
 	int pickX = 0, pickY = 0;
 
@@ -116,7 +116,8 @@ private:
 	int lastOf = CMD_ARP; // the command that the last value was for
 	bool muteHeld = false;
 	int muteBefore = 0, soloBefore = -1, solo = -1;
-	int pickOff = 0, pickWas = 0, previewing = -1;
+	int pickOff = 0, pickWas = 0;
+	bool previewing = false;
 	bool wiping = false;
 	double now = 0., tapped = -1e9;
 	int tapCell = -1;
@@ -150,7 +151,8 @@ private:
 	int unused(Kind k, int off) const;
 	bool isEmpty(int off, int size) const;
 	void copyBytes(int from, int to, int n);
-	void preview(int note, int vel);
+	void preview();
+	void previewStep();
 	void stopPreview();
 	void sendMute() { message(Message::MUTE, muted); }
 	void play(bool song);

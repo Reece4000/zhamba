@@ -309,8 +309,10 @@ void Screen::draw(const Editor& editor, const View& view, double now) {
 	status();
 	setView(DISPLAY_ROWS);
 	instruments();
-	setView(DISPLAY_SOURCES);
-	sources();
+	for (int i = 0; i < 2; i++) {
+		setView(DISPLAY_X + i);
+		source(i);
+	}
 	setView(DISPLAY_LOGIC);
 	logic();
 	lastT = t;
@@ -692,6 +694,8 @@ void Screen::instrument() {
 	at(2, 1, K2, rowY(4), p.ink);
 	label("ARP SPEED", CX, rowY(5));
 	at(3, 0, C2, rowY(5), p.ink);
+	label("VEL", K1, rowY(5));
+	at(3, 1, K2, rowY(5), p.ink);
 
 	static const char* const names[kChannels] = {"V/OCT", "GATE", "VEL", "MOD", "CC1", "CC2", "CC3", "CC4"};
 	const int hy = rowY(8) - UP - 10;
@@ -1020,28 +1024,26 @@ Colour Screen::colourOf(int source, int inst) const { // a track has the colour 
 	return isInput(source) ? p.ink : inst < kInstruments ? p.inst[inst] : p.mid;
 }
 
-// What X and Y are, and what they are at now.
-void Screen::sources() {
+// What X or Y is: the letter lights up while its source sounds, and beside it stand the source and a track's note.
+void Screen::source(int i) {
+	const int k = i ? ed->sourceY : ed->sourceX;
+	const View::SourceView& q = st->sources[k];
+	const Colour c = colourOf(k, q.inst);
 	rect(0, 0, v.w, v.h, p.bg);
-	for (int i = 0; i < 2; i++) {
-		const int k = i ? ed->sourceY : ed->sourceX, x = i * 62;
-		const View::SourceView& q = st->sources[k];
-		const Colour c = colourOf(k, q.inst);
-		rect(x, 0, 11, v.h, q.on ? c : p.band);
-		big(i ? "Y" : "X", x + 2, 6, q.on ? p.bg : c);
-		small(isTrack(k) ? "TRACK " + std::to_string(k) : std::string("INPUT ") + "ABCD"[k - SOURCE_A], x + 14, 1, p.mid);
-		if (isInput(k))
-			small("V", small(decimals(st->in[k - SOURCE_A], 1), x + 14, 13, p.ink) + 1, 13, p.mid);
-		else if (q.inst < kInstruments)
-			small(noteName((uint8_t) clamp(nearest(q.note), 0, kNotes - 1)), x + 14, 13, q.on ? c : p.mid);
-	}
+	rect(0, 0, 11, v.h, q.on ? c : p.band);
+	big(i ? "Y" : "X", 2, 6, q.on ? p.bg : c);
+	big(std::string(1, "0123456789ABCD"[k]), v.w - 7, 1, p.ink);
+	if (isInput(k))
+		smallRight("IN", v.w, 13, p.mid);
+	else if (q.inst < kInstruments)
+		smallRight(noteName((uint8_t) clamp(nearest(q.note), 0, kNotes - 1)), v.w, 13, q.on ? c : p.mid);
 }
 
 // The last sixteen steps of X and Y as lines, and under them when each result was high. Below stand their jacks, in the same order.
 void Screen::logic() {
 	enum { T = 84, TOP = 70, LINE = 16, SPAN = 192 };
 	static const char* const names[kResults] = {"AND", "OR", "XOR", "X>Y"};
-	const int W = v.w, X1 = W - 11, from[2] = {ed->sourceX, ed->sourceY};
+	const int W = v.w, X1 = W - 11;
 	const double all = st->playing ? 1. : .6;
 	rect(0, 0, W, v.h, p.bg);
 	rect(0, 0, W, TOP - 1, p.bg2);
@@ -1079,7 +1081,7 @@ void Screen::logic() {
 		if (!l)
 			continue;
 		const LaneRow::Compared* q = l->compared;
-		const Colour c[2] = {colourOf(from[0], q[0].inst), colourOf(from[1], q[1].inst)};
+		const Colour c[2] = {colourOf(q[0].source, q[0].inst), colourOf(q[1].source, q[1].inst)};
 		const int y[2] = {height(q[0].note), height(q[1].note)};
 		if (q[0].counts && q[1].counts && y[0] != y[1]) // between the lines the colour of the higher one
 			rect(x, std::min(y[0], y[1]) + 1, 1, std::abs(y[0] - y[1]), mix(p.bg2, c[q[0].note > q[1].note + .01f ? 0 : 1], .3 * all));
@@ -1110,7 +1112,7 @@ void Screen::logic() {
 		for (int i = 0; i < 2; i++) {
 			ride[i] = !riding || std::fabs(to[i] - ride[i]) < .6 ? to[i] : ride[i] + (to[i] - ride[i]) * .35;
 			const int r = nearest(ride[i]);
-			const Colour c = colourOf(from[i], q[i].inst), wire = mix(p.bg2, c, q[i].counts ? .8 : .35);
+			const Colour c = colourOf(q[i].source, q[i].inst), wire = mix(p.bg2, c, q[i].counts ? .8 : .35);
 			rect(T + 2, y[i] + 1, 8, 1, wire);
 			rect(T + 10, std::min(y[i] + 1, r + 5), 1, std::abs(y[i] + 1 - r - 5) + 1, wire);
 			rect(T + 10, r + 5, X1 - T - 10, 1, wire);
@@ -1134,6 +1136,7 @@ void Lamps::update(const Editor& ed, const View& st, double now) {
 	const float slow = (float) std::exp(-dt / 90.), quick = (float) std::exp(-dt / 45.);
 	const Palette p = palette(0); // the colours of the jacks' rings, in every theme
 	const Colour warm = rgb(0xFFD9A8), amber = rgb(0xFFB03A), blue = rgb(0x58A6FF), red = rgb(0xFF5A36);
+	const bool first = last < 0.;
 	last = now;
 	bool hit[kSources];
 	for (int k = 0; k < kSources; k++) {
@@ -1149,20 +1152,19 @@ void Lamps::update(const Editor& ed, const View& st, double now) {
 		lamps[i].light = k == (i < PLACES ? ed.sourceX : ed.sourceY) ? .55f + .45f * std::max(q.on ? .7f : 0.f, glow[i]) : .34f * glow[i];
 		lamps[i].colour = isTrack(k) && q.inst < kInstruments ? p.inst[q.inst] : warm;
 	}
+	// A lamp beside a jack shows what is at the jack, and nothing else: the more volts the brighter, blue below 0, and a flash
+	// when the voltage changes or the gate goes high.
 	for (int r = 0; r < kResults; r++) {
-		const View::SourceView& q = st.sources[sourceOf(r)];
-		const bool struck = hit[sourceOf(r)];
+		const float v = st.volts[r];
 		float &volts = glow[VOLTS + r], &gate = glow[GATES + r];
-		const float apart = (q.pitch - kMiddleC) / 12.f;
-		if (r == RESULT_DIFF) // how far apart, and which way
-			volts += ((float) clamp(std::fabs(apart) * 1.2, 0., 1.) - volts) * .3f;
-		else if (r == RESULT_HELD)
-			volts = struck ? 1.f : volts * slow;
-		else
-			volts = std::max(q.level, volts * slow);
-		gate = struck ? 1.f : q.on ? std::max(.75f, gate * slow) : gate * quick;
-		lamps[VOLTS + r].light = volts;
-		lamps[VOLTS + r].colour = r == RESULT_DIFF && apart < 0.f ? blue : amber;
+		volts = std::fabs(v - shown[r]) > .01f && !first ? 1.f : volts * slow;
+		if (volts == 1.f || first)
+			shown[r] = v;
+		lamps[VOLTS + r].light = std::max(volts, std::fabs(v) < .005f ? 0.f : std::min(.6f, .2f + .1f * std::fabs(v)));
+		lamps[VOLTS + r].colour = v < 0.f ? blue : amber;
+		const bool high = st.gate[r] > 0.f;
+		gate = st.rises[r] != rises[r] && !first ? 1.f : high ? std::max(.7f, gate * slow) : gate * quick;
+		rises[r] = st.rises[r];
 		lamps[GATES + r].light = gate;
 		lamps[GATES + r].colour = red;
 	}

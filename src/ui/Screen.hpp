@@ -136,12 +136,12 @@ private:
 	bool isMutedInstrument(int i) const;
 	const LaneRow* laneAt(int x) const;
 	Colour colourOf(int source, int inst) const;
-	void sources();
+	void source(int i);
 	void logic();
 };
 
 // The lamps of the logic centre: a light from 0 to 1 and its colour for each of layout::kLamps. The ones around a knob show
-// what each source does, and the one that is chosen stays on.
+// what each source does, and the one that X or Y is stays on: with a CV that isn't where the knob stands.
 class Lamps {
 public:
 	struct Lamp {
@@ -158,6 +158,8 @@ private:
 	float glow[kLamps] = {};
 	uint8_t strikes[kSources] = {};
 	bool on[kSources] = {};
+	float shown[kResults] = {}; // volts
+	uint8_t rises[kResults] = {};
 	double last = -1e9;
 };
 

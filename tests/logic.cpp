@@ -393,3 +393,46 @@ TEST(logic_leaves_earlier_songs_as_they_were) {
 	CHECK_EQ(times[0], 346583L);
 	CHECK_EQ(times[1], 1017949L);
 }
+
+// ---- X and Y that move while the song plays, as with a CV.
+TEST(logic_a_note_counts_that_starts_as_x_gets_to_it) {
+	for (int late : {0, 1, 3, 40, 400}) { // samples from the note to the CV
+		Rig r = song({"PHRASE 0 0 C-4 7F 0", "PHRASE 1 0 E-4 7F 1", "PHRASE 1 4 G-4 7F 1"}, 0, 3);
+		r.run(12000);
+		const int before = r.engine.resultStrikes(RESULT_MAX);
+		r.run(12000 + late); // G-4 starts
+		r.in.x = 1;
+		r.run(500);
+		CHECK_EQ(semitones(r, RESULT_MAX), 7);
+		CHECK_EQ(r.engine.resultStrikes(RESULT_MAX) - before, late < 48 ? 1 : 0); // otherwise to turn a knob strikes nothing
+	}
+	Rig r({}); // the same for an input
+	r.in.x = A;
+	r.in.y = B;
+	r.in.in[0] = 5.f;
+	r.run(1000);
+	const int before = r.engine.resultStrikes(RESULT_MAX);
+	r.in.in[2] = 5.f;
+	r.in.x = SOURCE_A + 2;
+	r.run(10);
+	CHECK_EQ(r.engine.resultStrikes(RESULT_MAX) - before, 1);
+	r.in.x = A;
+	r.run(1000);
+	CHECK_EQ(r.engine.resultStrikes(RESULT_MAX) - before, 1);
+}
+TEST(logic_every_voltage_has_a_gate_of_its_own) { // for a splitter
+	Rig r = song({"PHRASE 0 0 C-4 7F 0 KIL 0C", "PHRASE 1 1 G-3 40 1 KIL 03", "PHRASE 1 2 E-4 40 1", "PHRASE 1 3 OFF -- --", "PHRASE 1 4 E-4 40 1", "PHRASE 1 5 F-4 40 1"});
+	bool ok = true, was = false;
+	int strikes = 0;
+	for (int n = 0; n < 6000 * 6; n++) {
+		r.run(1);
+		const Engine& e = r.engine;
+		ok = ok && e.voltsGate(RESULT_MIN) == e.resultGate(RESULT_MIN) && e.voltsGate(RESULT_MAX) == e.resultGate(RESULT_MAX) && e.voltsGate(RESULT_DIFF) == e.resultGate(RESULT_MAX);
+		const bool high = e.voltsGate(RESULT_HELD) > 0.f;
+		strikes += high && !was;
+		was = high;
+		ok = ok && high == (r.out(CH_GATE, 1) > 0.f); // S&H goes with Y, gaps and all
+	}
+	CHECK(ok);
+	CHECK_EQ(strikes, 4);
+}

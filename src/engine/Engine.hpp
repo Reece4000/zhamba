@@ -11,7 +11,7 @@ struct Inputs {
 	bool patched[4] = {};
 	float clock = 0.f, run = 0.f, reset = 0.f;
 	bool clockPatched = false; // the song keeps its own tempo when nothing is patched
-	uint8_t x = 0, y = 1;      // the sources that the logic centre compares: a track or an input
+	uint8_t x = kFirstX, y = kFirstY; // the sources that the logic centre compares: a track or an input
 };
 
 enum Channel { CH_PITCH, CH_GATE, CH_VEL, CH_MOD, CH_CC1, CH_CC2, CH_CC3, CH_CC4, kChannels };
@@ -37,7 +37,7 @@ struct LaneRow {
 	struct Compared {
 		float note;
 		bool counts; // a track while it sounds, and an input always
-		uint8_t strikes, inst;
+		uint8_t strikes, source, inst;
 	} compared[2]; // X and Y
 	uint8_t strikes[kResults];
 	bool on[kResults];
@@ -145,7 +145,8 @@ public:
 	void setMute(int trackBits);
 	void setArmed(int track, int inst); // the track that records, or -1, and the instrument its notes get
 	void preview(int inst, int note, int vel);
-	void previewOff(int inst);
+	void previewStep(int phrase, int row, int inst); // the instrument, if no step up to there names one
+	void previewOff();
 
 	void process(const Inputs& in);
 
@@ -159,6 +160,9 @@ public:
 	// The logic centre: V/OCT, or volts, and gates.
 	float resultVolts(int result) const { return logic.volts[result]; }
 	float resultGate(int result) const { return logic.gate[result]; }
+	uint8_t resultRises(int result) const { return logic.rises[result]; } // counts how often the gate has gone high
+	// The gate that belongs to a voltage, for a splitter: MIN sounds while both play, MAX and DIFF while either does, S&H with Y.
+	float voltsGate(int result) const { return result == RESULT_MIN ? logic.gate[RESULT_MIN] : result == RESULT_HELD ? logic.heldGate : logic.gate[RESULT_MAX]; }
 	void hearAll(); // brings heardNow() up to date for every track and input
 	const Heard& heardNow(int source) const { return isTrack(source) ? heard[source] : isInput(source) ? inputs[source - SOURCE_A] : logic.result[resultOf(source)]; }
 	uint8_t resultStrikes(int result) const { return logic.strikes[result]; }
@@ -186,6 +190,9 @@ private:
 		uint8_t strikes[kResults] = {};
 		int gap[kResults] = {}; // samples for which a gate that is struck again stays low
 		float volts[kResults] = {}, gate[kResults] = {};
+		uint8_t rises[kResults] = {};
+		float heldGate = 0.f; // Y's own, for S&H
+		int heldGap = 0;
 	};
 	struct Start {
 		PlayMode mode;
@@ -218,6 +225,8 @@ private:
 	Voice voices[kInstruments];
 	Heard heard[kTracks], inputs[4];
 	uint8_t strikes[kTracks] = {};
+	int64_t samples = 0, struckAt[SOURCE_A + 4]; // when each track and input began its last note
+	bool inputHigh[4] = {};
 	Heard sources[kSources]; // as they were at the last look: this is what commands read
 	Logic logic;
 	uint8_t seenCc[kInstruments][kCcs][2];
@@ -237,10 +246,15 @@ private:
 	void setPhrase(Track& t);
 	void nextPhrase(Track& t, int row);
 	void advance(Track& t);
-	Row resolve(int off, Track* t);
+	Row resolve(int off, Track* t, bool byHand = false);
 	static bool readsSong(const Listen& l) { return l.source >= 0 && !isInput(l.source); }
 	bool readsSong(const Track& t) const;
 	bool trackStep(int n, Walk& w, bool afterOthers);
+	struct Struck { // what a step's commands make of its note
+		int note, vel, inst, slide;
+		bool trig;
+	};
+	Struck strike(Track& t, Row& r, bool byHand);
 	void runRow(int n, Row& r);
 	int transposed(const Track& t, int note) const;
 	void trigger(Voice& v, int owner, int note, int vel, int slide);
@@ -251,11 +265,15 @@ private:
 	void exec(Voice& v, int cmd, int value, bool own, const Listen& live);
 	void startTable(Voice& v);
 	int tableRow(Voice& v);
+	void stepTable(Voice& v);
+	void soundNow(Voice& v);
 	void follow(Voice& v);
 	void hearTrack(int n);
 	void hearInput(int k);
 	void results(const Heard& x, const Heard& y, Heard* to) const;
 	void look();
+	int gapLength() const { return std::max(1, (int) std::lround(sampleRate * .001)); } // of a gate that is struck again
+	void chooseSources();
 	void compare();
 	void outputResults();
 	void tick();
