@@ -12,8 +12,8 @@ namespace zhamba {
 typedef uint32_t Colour; // red in the lowest byte, then green, blue and an opaque alpha
 
 struct Palette {
-	// ground, lighter ground, lightest ground, writing, quieter writing, quietest writing, chosen, marked, recording
-	Colour bg, bg2, band, ink, mid, dim, sel, mark, rec;
+	// ground, lighter ground, lightest ground, writing, quieter writing, quietest writing, chosen, marked, recording, playing
+	Colour bg, bg2, band, ink, mid, dim, sel, mark, rec, play;
 	Colour inst[kInstruments];
 	Colour num, faint; // worked out from the others
 };
@@ -112,6 +112,7 @@ private:
 	bool isSelected(int r, int c) const;
 	void cellBox(int r, int c, int x, int w, int shownRow = -1);
 	std::vector<Playing> playing() const;
+	void playhead(int x, int y, bool isMuted);
 	int chainLength(int chain) const;
 	void song();
 	void chain();

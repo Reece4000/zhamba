@@ -224,6 +224,50 @@ TEST(screen_cursor_leaves_the_text_readable_while_it_plays) {
 	}
 }
 
+// A triangle points at every row that plays, and at no other: beside the row's number, and on SONG beside the track's cell.
+TEST(screen_points_at_the_row_that_plays) {
+	const ScreenId grids[] = {SCREEN_SONG, SCREEN_CHAIN, SCREEN_PHRASE, SCREEN_TABLE};
+	for (int theme = 0; theme < kThemes; theme++)
+		for (ScreenId s : grids)
+			for (int muted = 0; muted < 2; muted++) {
+				Song song = randomSong(21 + theme);
+				song.b[Song::proj(PROJ_THEME)] = (uint8_t) theme;
+				Look look(song);
+				look.view.mode = PLAY_SONG;
+				const int track = s == SCREEN_SONG ? 5 : 2, row = 6;
+				View::TrackView& a = look.view.tracks[track];
+				a.on = true;
+				a.song = a.chainRow = a.row = row;
+				a.chain = look.ed.chain;
+				a.phrase = look.ed.phrase;
+				for (View::VoiceView& voice : look.view.voices)
+					voice.table = voice.tableRow = -1;
+				if (muted)
+					look.ed.muted = 0xff;
+				const bool dim = muted && s != SCREEN_TABLE; // no track plays instrument 3 here
+				const Area& v = kViews[DISPLAY_PATTERN];
+				look.show(s);
+				const Palette& p = look.screen.colours();
+				CHECK_EQ(look.count(v.x, v.y, v.w, v.h, p.play), 0); // it stands still
+				look.view.playing = true;
+				if (s == SCREEN_TABLE) {
+					look.view.voices[3].table = look.ed.table;
+					look.view.voices[3].tableRow = row;
+				}
+				look.draw();
+				if (dim) {
+					CHECK_EQ(look.count(v.x, v.y, v.w, v.h, p.play), 0);
+					look.ed.muted = 0; // it is there all the same, only dimmer
+					const Colour quiet = look.at(s == SCREEN_SONG ? left(END - 16 - (7 - track) * 41 - 10) : left(PLAYS), top(row) + 4);
+					CHECK(quiet != p.bg && quiet != p.play);
+					look.draw();
+				}
+				const int x = s == SCREEN_SONG ? left(END - 16 - (7 - track) * 41 - 10) : left(PLAYS);
+				CHECK_EQ(look.count(x, top(row) - 1, 6, 11, p.play), 11 + 9 + 7 + 5 + 3 + 1);
+				CHECK_EQ(look.count(v.x, v.y, v.w, v.h, p.play), 36);
+			}
+}
+
 // Up and down go to the field that is nearest on the screen. The editor has its own list of where they are.
 TEST(screen_up_and_down_go_to_the_nearest_field) {
 	static const ScreenId screens[] = {SCREEN_INST, SCREEN_MODS, SCREEN_PROJECT};

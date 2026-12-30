@@ -44,7 +44,7 @@ enum { ${ints({ SX: L.SX, SY: L.SY, SW: L.SW, SH: L.SH })} }; // the picture tha
 ${list('Area', 'kViews', L.VIEWS, v => `{${[v.x, v.y, v.w, v.h].map(n).join(', ')}}`)}
 
 // ---- Inside the pattern and the instruments' rows.
-enum { ${ints({ BAND: L.BAND, HEAD: L.HEAD, STEP: L.STEP, UP: L.UP, FIRST: L.FIRST, LAST: L.LAST, SAYS: L.SAYS, END: L.END })} };
+enum { ${ints({ BAND: L.BAND, HEAD: L.HEAD, STEP: L.STEP, UP: L.UP, FIRST: L.FIRST, LAST: L.LAST, SAYS: L.SAYS, END: L.END, PLAYS: L.PLAYS, HOLDS: L.HOLDS })} };
 enum { ${ints(Object.fromEntries(['CX', 'C1', 'C2', 'C3', 'K1', 'K2', 'K3'].map((k, i) => [k, L.C[i]])))} };
 enum { ${ints({ ROW: L.ROW, PAST: L.PAST, NAMES: L.NAMES })} };
 

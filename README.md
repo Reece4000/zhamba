@@ -49,6 +49,8 @@ They work in three ways, and all three can be mixed:
 - **With the mouse.** To hold two keys, press the first and slide on to the second. A click with the right button keeps a key held until you click it so again.
 - **From gates** at the eight key inputs, each over its key. A gate holds the key for as long as it is high, so arrows repeat and combinations work; a trigger is one short press. Rack's own keyboard driver, as in MIDI to Gate, sends only the keys of its piano layout: not Space, Shift or the arrows. Those work directly, while Zhamba has the focus.
 
+A green triangle points at every row that plays: beside the row's number on PHRASE, CHAIN and TABLE, and beside each track's cell on SONG. It is dimmer on a muted track.
+
 A click on the screen puts the cursor there. A click on a name at the top opens that screen, and one on an instrument's row opens the instrument. In the tables below, hold the first key and press the next.
 
 A held arrow repeats. Right-click the module to set how long it waits first (**Repeat delay**) and how fast it goes then (**Repeat interval**). Double-click a slider for its default. Rack keeps both for all patches.

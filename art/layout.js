@@ -22,7 +22,7 @@
   const DISPLAYS = many(4, INPUT).concat([TEMPO, PATTERN, ROWS]), inside = ([x, y, w, h]) => [x + IN, y + IN, w - 2 * IN, h - 2 * IN], P0 = inside(PATTERN), O0 = inside(ROWS), SX = P0[0], SY = TOP0 + IN, SW = O0[0] + O0[2] - SX, SH = O0[1] + O0[3] - SY;
   const VIEWS = DISPLAYS.map(d => { const [x, y, w, h] = inside(d); return { x: x - SX, y: y - SY, w, h }; });
   // the sixteen steps get what the map, the heads and the line at the foot leave, in whole pixels; what is written in a step stands in its middle
-  const BAND = 27, HEAD = BAND + 2, FIRST = 37, SAY = 12, STEP = Math.floor((P0[3] - FIRST - SAY) / 16), UP = (STEP - 9) / 2, LAST = FIRST + 16 * STEP, SAYS = LAST + 3, EDGE = 4, LET = i => INPUT(i)[0] - M0, C = [EDGE, LET(0), LET(0) + 33, LET(0) + 59, LET(1), LET(2), LET(3)], END = C[6] + 43; // the notes stand under the letter A, the three commands under B, C and D
+  const BAND = 27, HEAD = BAND + 2, FIRST = 37, SAY = 12, STEP = Math.floor((P0[3] - FIRST - SAY) / 16), UP = (STEP - 9) / 2, LAST = FIRST + 16 * STEP, SAYS = LAST + 3, EDGE = 4, LET = i => INPUT(i)[0] - M0, C = [EDGE, LET(0), LET(0) + 33, LET(0) + 59, LET(1), LET(2), LET(3)], END = C[6] + 43, PLAYS = EDGE + 9, HOLDS = PLAYS + 7; // the notes stand under the letter A, the three commands under B, C and D; between the row's number and the note: the triangle on the row that plays, and how long the note is held
 
   // ---- the jacks, and what is printed: the word, where, the top and the height of its capitals
   const JACKS = many(4, i => [INX(i), MID, 'in']).concat(many(3, i => [CX(i), MID, 'group']), many(8, i => [KX(i), KJ, 'in']), many(NINST, i => [OUTX, OUTY(i), 'out' + i]), many(8, i => [X2, SPY(i), 'bay']), [[X2, INY, 'in']]);
@@ -32,7 +32,7 @@
   const at = (x, y, l) => l.map(([a, b]) => [x + a, y + b]), SIGNS = [[[-4, 0], [2.6, -4.6], [2.6, 4.6]], [[4, 0], [-2.6, -4.6], [-2.6, 4.6]], [[0, -3.6], [5, 2.8], [-5, 2.8]], [[0, 3.6], [5, -2.8], [-5, -2.8]]].map((l, i) => at(KX(4 + i), BED0 + 2 + KH / 2 - .4, l))
     .concat([at(KX(0), Z + 2.4, [[0, -2.6], [3, .4], [1.2, .4], [1.2, 2], [-1.2, 2], [-1.2, .4], [-3, .4]]), at(KX(3), Z + 1.4, [[-4.5, .3], [-3.8, .3], [-3.8, 1.9], [3.8, 1.9], [3.8, .3], [4.5, .3], [4.5, 2.6], [-4.5, 2.6]])]);
 
-  const o = { HP, H, W1, W2, G, IN, R, BY, NINST, M0, M1, CW, CG, COL, R0, R1, B0, B1, TOP0, TOP1, MID, MAIN0, MAIN1, FOOT, BED0, BEDS, INX, INPUT, GROUP, WORD, CX, CP, TEMPO, PAST, NAMES, PATTERN, ROWS, BAY, ROW, LINE, OUTX, OUTY, KEY, KJ, KW, KH, KX, S0, S1, X2, CAP, WINDOW, SPY, BAY2, INY, DISPLAYS, inside, SX, SY, SW, SH, VIEWS, BAND, HEAD, STEP, UP, FIRST, LAST, SAYS, EDGE, END, C, LET, JACKS, PRINT, ONKEYS, SIGNS,
+  const o = { HP, H, W1, W2, G, IN, R, BY, NINST, M0, M1, CW, CG, COL, R0, R1, B0, B1, TOP0, TOP1, MID, MAIN0, MAIN1, FOOT, BED0, BEDS, INX, INPUT, GROUP, WORD, CX, CP, TEMPO, PAST, NAMES, PATTERN, ROWS, BAY, ROW, LINE, OUTX, OUTY, KEY, KJ, KW, KH, KX, S0, S1, X2, CAP, WINDOW, SPY, BAY2, INY, DISPLAYS, inside, SX, SY, SW, SH, VIEWS, BAND, HEAD, STEP, UP, FIRST, LAST, SAYS, EDGE, END, PLAYS, HOLDS, C, LET, JACKS, PRINT, ONKEYS, SIGNS,
     KEYS: [['S'], ['O'], ['E'], ['P'], ['L'], ['R'], ['U'], ['D']] };
   o.BLENDER = { W1, W2, H, SX, SY, SW, SH, DISPLAYS: DISPLAYS.concat([WINDOW]), BAYS: [BAY, BAY2], GROUP, BEDS, KEYS: many(8, KEY), JACKS, Z: [OUTX, MID] };
   if (typeof module !== 'undefined') module.exports = o; else root.LAYOUT = o;

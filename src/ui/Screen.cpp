@@ -13,18 +13,18 @@ static const int EW = kViews[DISPLAY_PATTERN].w, OW = kViews[DISPLAY_ROWS].w, KP
 // ---- Colours.
 
 struct Theme {
-	uint32_t bg, bg2, band, ink, mid, dim, sel, mark, rec, inst[kInstruments];
+	uint32_t bg, bg2, band, ink, mid, dim, sel, mark, rec, play, inst[kInstruments];
 };
 #define RAINBOW {0xEA5045, 0xF39235, 0xF9C806, 0xB4E04F, 0x4FC46A, 0x2FCFB4, 0x4DB9EE, 0x6C92FF, 0xA488FF, 0xD573DE, 0xF08CB4, 0xE6D3BE}
 static const Theme kThemeColours[kThemes] = {
-	{0x17070C, 0x200C13, 0x2A111A, 0xFFEBD8, 0xC08C86, 0x613440, 0x5B2A35, 0xF0A78F, 0xFF3048, RAINBOW},
-	{0x070D1C, 0x0B1529, 0x121F3A, 0xEAF3FF, 0x8099C4, 0x32466B, 0x24406E, 0x8DB2FF, 0xFF3A55, RAINBOW},
-	{0x03181A, 0x062326, 0x0B3135, 0xE6FFF8, 0x68AFA9, 0x215155, 0x14545A, 0x66CFC0, 0xFF4058, RAINBOW},
-	{0x140A00, 0x1D0F01, 0x2A1703, 0xFFD189, 0xC48434, 0x5E390D, 0x533006, 0xE08A1C, 0xFF4420,
+	{0x17070C, 0x200C13, 0x2A111A, 0xFFEBD8, 0xC08C86, 0x613440, 0x5B2A35, 0xF0A78F, 0xFF3048, 0x3DF07A, RAINBOW},
+	{0x070D1C, 0x0B1529, 0x121F3A, 0xEAF3FF, 0x8099C4, 0x32466B, 0x24406E, 0x8DB2FF, 0xFF3A55, 0x3DF07A, RAINBOW},
+	{0x03181A, 0x062326, 0x0B3135, 0xE6FFF8, 0x68AFA9, 0x215155, 0x14545A, 0x66CFC0, 0xFF4058, 0x5CFF6E, RAINBOW},
+	{0x140A00, 0x1D0F01, 0x2A1703, 0xFFD189, 0xC48434, 0x5E390D, 0x533006, 0xE08A1C, 0xFF4420, 0x7CF03C,
 		{0xFFB53E, 0xF08A12, 0xFFD98C, 0xD9760A, 0xFFC665, 0xE89A2E, 0xFFE7B5, 0xC9640A, 0xFFCF7A, 0xE0831A, 0xFFDFA0, 0xD08A3A}},
-	{0xF3E8DB, 0xEADCCB, 0xE0CFBB, 0x2B0D15, 0x8A625C, 0xC7AF9E, 0xE3B9A6, 0xB4493D, 0xE0102C,
+	{0xF3E8DB, 0xEADCCB, 0xE0CFBB, 0x2B0D15, 0x8A625C, 0xC7AF9E, 0xE3B9A6, 0xB4493D, 0xE0102C, 0x008A3C,
 		{0xB3201A, 0xAB4A00, 0x8A7000, 0x4E7A00, 0x18753A, 0x00796B, 0x1B6FA8, 0x3552C4, 0x6A3BC0, 0x97249B, 0xB02A63, 0x6B5344}},
-	{0x0B0B0C, 0x131315, 0x1E1E21, 0xFFFFFF, 0x9A9AA0, 0x434348, 0x3A3A40, 0x9C9CA4, 0xFF3344,
+	{0x0B0B0C, 0x131315, 0x1E1E21, 0xFFFFFF, 0x9A9AA0, 0x434348, 0x3A3A40, 0x9C9CA4, 0xFF3344, 0x3DF07A,
 		{0xFFFFFF, 0xC9C9CE, 0xEDEDF0, 0xA9A9B0, 0xF6F6F8, 0xBABAC0, 0xDCDCE0, 0x9A9AA2, 0xF0F0F2, 0xB2B2B8, 0xE4E4E8, 0xC2C2C8}},
 };
 enum { THEME_PAPER = 4 };
@@ -50,6 +50,7 @@ Palette palette(int theme) {
 	p.sel = rgb(h.sel);
 	p.mark = rgb(h.mark);
 	p.rec = rgb(h.rec);
+	p.play = rgb(h.play);
 	for (int i = 0; i < kInstruments; i++)
 		p.inst[i] = rgb(h.inst[i]);
 	p.num = mix(p.dim, p.mid, theme == THEME_PAPER ? .8 : .55);
@@ -366,7 +367,7 @@ void Screen::tempo() {
 		return;
 	}
 	for (int i = 0; i < 4; i++)
-		rect(i * 2, y + i, 2, 7 - i * 2, p.ink);
+		rect(i * 2, y + i, 2, 7 - i * 2, p.play);
 	static const char* const modes[] = {"SONG", "CHAIN", "PHRASE"};
 	smallRight(modes[st->mode], w, y, p.ink); // what plays; where it is, the screens show
 }
@@ -448,6 +449,12 @@ void Screen::cellBox(int r, int c, int x, int w, int shownRow) {
 	hit(x - 3, y - UP, w + 6, STEP, Hit::CELL, r, c);
 }
 
+// Points at the row that plays, from its left. Dim if only muted tracks play it.
+void Screen::playhead(int x, int y, bool isMuted) {
+	for (int i = 0; i < 6; i++)
+		rect(x + i, y - 1 + i, 1, 11 - i * 2, isMuted ? mix(p.bg, p.play, .45) : p.play);
+}
+
 std::vector<Screen::Playing> Screen::playing() const {
 	std::vector<Playing> l;
 	if (st->playing)
@@ -489,6 +496,7 @@ void Screen::song() {
 					rect(x - 3, y - UP, 21, STEP, rest);
 					rect(x - 3, y - UP, nearest(21 * done), STEP, isMuted(k) ? farMuted : far);
 				}
+				playhead(x - 10, y, isMuted(k));
 			}
 			cellBox(r, k, x, 16, i);
 			big(c == kNone ? "--" : hex2(c), x, y, c == kNone ? p.dim : isMuted(k) ? p.mid : p.ink);
@@ -502,10 +510,15 @@ void Screen::chain() {
 	for (int r = 0; r < kSteps; r++) {
 		const int y = rowY(r), ph = m[Song::chain(ed->chain, r)], ts = m[Song::chain(ed->chain, r) + 1];
 		const View::TrackView* here = nullptr;
+		bool quiet = true;
 		for (const Playing& q : all)
-			if (!here && st->mode < PLAY_PHRASE && q.at->chain == ed->chain && q.at->chainRow == r)
-				here = q.at;
+			if (st->mode < PLAY_PHRASE && q.at->chain == ed->chain && q.at->chainRow == r) {
+				here = here ? here : q.at;
+				quiet = quiet && isMuted(q.track);
+			}
 		rowGround(r, here, p.mark, y);
+		if (here)
+			playhead(PLAYS, y, quiet);
 		big(hex1(r), CX, y, here ? p.ink : r % 4 ? p.num : p.mid);
 		cellBox(r, 0, C1, 16);
 		big(ph == kNone ? "--" : hex2(ph), C1, y, ph == kNone ? p.dim : p.ink);
@@ -538,9 +551,12 @@ void Screen::phrase() {
 	int sounding = -1;
 	for (int r = 0; r < kSteps; r++) {
 		const int off = Song::step(ed->phrase, r), y = rowY(r), n = m[off], vel = m[off + 1], i = m[off + 2];
-		bool here = false;
+		bool here = false, quiet = true;
 		for (const Playing& q : all)
-			here = here || (q.at->phrase == ed->phrase && q.at->row == r);
+			if (q.at->phrase == ed->phrase && q.at->row == r) {
+				here = true;
+				quiet = quiet && isMuted(q.track);
+			}
 		const int at = ed->phrase * kSteps + r;
 		const StepShown* live = here && ed->phrase < kPhrases && wasShown[at] ? &shown[at] : nullptr;
 		const bool cut = live && live->cut;
@@ -553,7 +569,9 @@ void Screen::phrase() {
 		else if (n == kOff)
 			sounding = -1;
 		if (sounding >= 0)
-			rect(17, y - UP + (n < kNotes ? 2 : 0), 3, n < kNotes ? STEP - 2 : STEP, mix(p.bg, p.inst[sounding], n < kNotes ? 1. : .55));
+			rect(HOLDS, y - UP + (n < kNotes ? 2 : 0), 3, n < kNotes ? STEP - 2 : STEP, mix(p.bg, p.inst[sounding], n < kNotes ? 1. : .55));
+		if (here)
+			playhead(PLAYS, y, quiet);
 		cellBox(r, 0, C1, 24);
 		big(noteName((uint8_t) n), C1, y, n == kNone ? p.faint : cut ? p.mid : ic < 0 ? p.mid : p.inst[ic]); // as written: what a command makes of it is heard, and seen at the outputs
 		cellBox(r, 1, C2, 16);
@@ -593,14 +611,16 @@ void Screen::commands(int off, int y, int r, int firstColumn, const StepShown* l
 
 void Screen::table() {
 	heads({{"TSP", C1}, {"VEL", C2}, {"CMD", K1}, {"CMD", K2}, {"CMD", K3}});
-	int who = -1;
-	for (int i = 0; i < kInstruments; i++)
-		if (st->voices[i].table == ed->table)
-			who = i;
 	for (int r = 0; r < kSteps; r++) {
 		const int off = Song::table(ed->table, r), y = rowY(r), vel = m[off + 1];
-		const bool on = who >= 0 && st->voices[who].tableRow == r;
+		int who = -1; // several instruments may run the same table, each on a row of its own
+		for (int i = 0; i < kInstruments; i++)
+			if (st->voices[i].table == ed->table && st->voices[i].tableRow == r)
+				who = i;
+		const bool on = who >= 0;
 		rowGround(r, on, on ? p.inst[who] : 0, y);
+		if (on)
+			playhead(PLAYS, y, isMutedInstrument(who));
 		big(hex1(r), CX, y, on ? p.ink : r % 4 ? p.num : p.mid);
 		cellBox(r, 0, C1, 16);
 		big(hex2(m[off]), C1, y, m[off] ? p.ink : p.dim);

@@ -37,7 +37,7 @@ enum { SX = 10, SY = 10, SW = 585, SH = 360 }; // the picture that covers them a
 const Area kViews[7] = {{27, 0, 47, 21}, {119, 0, 47, 21}, {211, 0, 47, 21}, {303, 0, 47, 21}, {544, 0, 41, 21}, {0, 35, 350, 257}, {364, 35, 221, 325}};
 
 // ---- Inside the pattern and the instruments' rows.
-enum { BAND = 27, HEAD = 29, STEP = 13, UP = 2, FIRST = 37, LAST = 245, SAYS = 248, END = 346 };
+enum { BAND = 27, HEAD = 29, STEP = 13, UP = 2, FIRST = 37, LAST = 245, SAYS = 248, END = 346, PLAYS = 13, HOLDS = 20 };
 enum { CX = 4, C1 = 27, C2 = 60, C3 = 86, K1 = 119, K2 = 211, K3 = 303 };
 enum { ROW = 27, PAST = 176, NAMES = 180 };
 
