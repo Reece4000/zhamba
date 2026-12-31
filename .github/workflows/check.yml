@@ -75,7 +75,7 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
-          install: make zip unzip curl zstd mingw-w64-x86_64-gcc mingw-w64-x86_64-jq
+          install: make unzip curl zstd jq mingw-w64-x86_64-gcc
       - name: Get the Rack SDK
         run: |
           curl -sSfL -o sdk.zip "https://vcvrack.com/downloads/$SDK"

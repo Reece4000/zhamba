@@ -28,13 +28,13 @@ const Rect kKeysArea = {6.f, 345.f, 358.f, 29.f};
 const Point kOutputs[12] = {{757.f, 59.f}, {757.f, 86.f}, {757.f, 113.f}, {757.f, 140.f}, {757.f, 167.f}, {757.f, 194.f}, {757.f, 221.f}, {757.f, 248.f}, {757.f, 275.f}, {757.f, 302.f}, {757.f, 329.f}, {757.f, 356.f}};
 const Point kSplitIn = {23.f, 356.f};
 const Point kSplitOut[8] = {{23.f, 59.f}, {23.f, 95.f}, {23.f, 131.f}, {23.f, 167.f}, {23.f, 203.f}, {23.f, 239.f}, {23.f, 275.f}, {23.f, 311.f}};
-const Rect kSplitWindow = {6.f, 6.f, 63.f, 29.f};
+constexpr Rect kSplitWindow = {6.f, 6.f, 63.f, 29.f};
 // ---- The logic centre: the two knobs, a lamp for each place on their dials and one beside each jack, and the jacks: the voltages, then the gates.
 const Point kKnobs[2] = {{408.f, 71.5f}, {476.f, 71.5f}};
 const float kKnob = 16.2f, kLampRing = 20.5f, kDial = 32.f; // the radius of a knob, of the lamps around it, and of all of a dial
 const Point kLamps[32] = {{408.f, 51.f}, {418.25f, 53.7465f}, {425.7535f, 61.25f}, {428.5f, 71.5f}, {425.7535f, 81.75f}, {418.25f, 89.2535f}, {408.f, 92.f}, {397.75f, 89.2535f}, {390.2465f, 81.75f}, {387.5f, 71.5f}, {390.2465f, 61.25f}, {397.75f, 53.7465f}, {476.f, 51.f}, {486.25f, 53.7465f}, {493.7535f, 61.25f}, {496.5f, 71.5f}, {493.7535f, 81.75f}, {486.25f, 89.2535f}, {476.f, 92.f}, {465.75f, 89.2535f}, {458.2465f, 81.75f}, {455.5f, 71.5f}, {458.2465f, 61.25f}, {465.75f, 53.7465f}, {434.f, 275.f}, {434.f, 302.f}, {434.f, 329.f}, {434.f, 356.f}, {496.f, 275.f}, {496.f, 302.f}, {496.f, 329.f}, {496.f, 356.f}};
 const Point kResultJacks[8] = {{394.f, 275.f}, {394.f, 302.f}, {394.f, 329.f}, {394.f, 356.f}, {456.f, 275.f}, {456.f, 302.f}, {456.f, 329.f}, {456.f, 356.f}};
-const float kInside = 4.f; // the dark margin inside a display
+constexpr float kInside = 4.f; // the dark margin inside a display
 
 // ---- The displays: A to D, the tempo, the pattern, the instruments, and those of the logic centre: what X is, what Y is, and what comes of them.
 enum { DISPLAY_TEMPO = 4, DISPLAY_PATTERN, DISPLAY_ROWS, DISPLAY_X, DISPLAY_Y, DISPLAY_LOGIC, kDisplays };

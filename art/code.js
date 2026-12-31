@@ -35,13 +35,13 @@ const Rect kKeysArea = ${rect([L.M0, L.BED0, L.M1 - L.M0, L.FOOT - L.BED0])};
 ${list('Point', 'kOutputs', many(L.NINST, i => [L.OUTX, L.OUTY(i)]), point)}
 const Point kSplitIn = ${point(split([L.X2, L.INY]))};
 ${list('Point', 'kSplitOut', many(8, i => split([L.X2, L.SPY(i)])), point)}
-const Rect kSplitWindow = ${rect([...split(L.WINDOW), L.WINDOW[2], L.WINDOW[3]])};
+constexpr Rect kSplitWindow = ${rect([...split(L.WINDOW), L.WINDOW[2], L.WINDOW[3]])};
 // ---- The logic centre: the two knobs, a lamp for each place on their dials and one beside each jack, and the jacks: the voltages, then the gates.
 ${list('Point', 'kKnobs', many(2, i => [L.LX(i), L.LY]), point)}
 const float kKnob = 16.2f, kLampRing = ${f(L.LED)}, kDial = ${f(L.NUM + 4)}; // the radius of a knob, of the lamps around it, and of all of a dial
 ${list('Point', 'kLamps', L.BLENDER.LAMPS, point)}
 ${list('Point', 'kResultJacks', many(8, i => [L.LJ(i >> 2), L.OUTY(8 + i % 4)]), point)}
-const float kInside = ${f(L.IN)}; // the dark margin inside a display
+constexpr float kInside = ${f(L.IN)}; // the dark margin inside a display
 
 // ---- The displays: A to D, the tempo, the pattern, the instruments, and those of the logic centre: what X is, what Y is, and what comes of them.
 enum { DISPLAY_TEMPO = 4, DISPLAY_PATTERN, DISPLAY_ROWS, DISPLAY_X, DISPLAY_Y, DISPLAY_LOGIC, kDisplays };

@@ -2,6 +2,8 @@
 // It runs in the audio thread. It never allocates, locks or waits, and it only reads the song.
 #pragma once
 #include "Song.hpp"
+#include <algorithm>
+#include <cmath>
 
 namespace zhamba {
 

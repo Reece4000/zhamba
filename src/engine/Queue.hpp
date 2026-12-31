@@ -34,12 +34,14 @@ public:
 	}
 
 private:
-	// each side's own fields on a cache line of their own
-	alignas(64) std::atomic<size_t> head{0};
+	// each side's own fields at least a cache line apart. Not alignas(64): in C++11, new doesn't keep to more than 16.
+	std::atomic<size_t> head{0};
 	size_t tailSeen = 0;
-	alignas(64) std::atomic<size_t> tail{0};
+	char apart1[64];
+	std::atomic<size_t> tail{0};
 	size_t headSeen = 0;
-	alignas(64) T items[N];
+	char apart2[64];
+	T items[N];
 };
 
 // The latest of something, from one thread to another. The writer never waits and the reader never sees half of one.
@@ -58,8 +60,10 @@ private:
 	enum { kNew = 4 };
 	T slots[3];
 	int back = 0;
-	alignas(64) std::atomic<int> middle{1};
-	alignas(64) int front = 2;
+	char apart1[64];
+	std::atomic<int> middle{1};
+	char apart2[64];
+	int front = 2;
 };
 
 } // namespace zhamba
