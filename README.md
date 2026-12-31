@@ -29,6 +29,7 @@ Zhamba is not in the VCV Library yet. To install it, [build it from source](docs
 
 ## Documentation
 
+- [Website](https://lodoseq.com/zhamba)
 - [Manual](docs/manual.md)
 - [Building, tests and panel artwork](docs/building.md)
 

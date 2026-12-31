@@ -4,7 +4,8 @@
   "version": "2.0.0",
   "license": "GPL-3.0-or-later",
   "author": "Reece4000",
-  "pluginUrl": "https://github.com/Reece4000/zhamba",
+  "authorUrl": "https://lodoseq.com",
+  "pluginUrl": "https://lodoseq.com/zhamba",
   "manualUrl": "https://github.com/Reece4000/zhamba/blob/main/docs/manual.md",
   "sourceUrl": "https://github.com/Reece4000/zhamba",
   "modules": [
