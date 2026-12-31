@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Plex; src: url("fonts/IBMPlexSans-Variable.ttf"); font-weight: 100 700; font-stretch: 75% 100% }
+html, body { margin: 0; background: #000 }
+canvas { display: block }
+</style>
+<canvas id="c"></canvas>
+<script src="layout.js"></script>
+<script>
+// Everything that is printed on the panels (#panel) or on the keys (#keys), white on black, 8 pixels to one of the panel's.
+// art/panel.py takes the picture; the words and their places are PRINT, ONKEYS and SIGNS in layout.js.
+const K = 8, L = LAYOUT, keys = location.hash === '#keys', c = document.querySelector('#c');
+c.width = (L.W1 + L.W2) * K;
+c.height = L.H * K;
+const g = c.getContext('2d');
+
+// cap: how high a capital is, in the panel's pixels; y: where it starts at the top
+function text(s, x, y, cap, weight = 600, stretch = 88, spacing = .05, align = 'center') {
+	const size = cap / .698 * K;
+	g.font = `${weight} ${size}px Plex`;
+	g.fontStretch = stretch < 80 ? 'condensed' : stretch < 95 ? 'semi-condensed' : 'normal';
+	g.letterSpacing = size * spacing + 'px';
+	g.textAlign = 'left';
+	const m = g.measureText(s), w = m.width - size * spacing;
+	const left = align === 'center' ? x * K - w / 2 : align === 'right' ? x * K - w : x * K + m.actualBoundingBoxLeft;
+	g.fillText(s, left, (y + cap) * K);
+	g.strokeText(s, left, (y + cap) * K); // a hair bolder than the typeface has it
+}
+
+document.fonts.load('600 40px Plex').then(() => {
+	g.fillStyle = g.strokeStyle = '#fff';
+	g.lineWidth = .9;
+	g.lineJoin = 'round';
+	for (const a of keys ? L.ONKEYS : L.PRINT)
+		text(...a);
+	if (!keys)
+		return;
+	for (const sign of L.SIGNS) {
+		g.beginPath();
+		sign.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x * K, y * K));
+		g.closePath();
+		g.fill();
+	}
+});
+</script>
