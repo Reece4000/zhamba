@@ -1,154 +1,289 @@
 # Zhamba manual
 
+Zhamba is a sequencer. It makes no sound itself. It sends pitch, gate, velocity and modulation to the other modules in your patch.
+
+If you've never used a tracker, start with [Your first pattern](#your-first-pattern). If you know the M8 or LSDJ, you can go straight to [Keys](#keys) and [Commands](#commands).
+
 - [The panel](#the-panel)
 - [Your first pattern](#your-first-pattern)
-- [How a song fits together](#how-a-song-fits-together)
+- [How a song is put together](#how-a-song-is-put-together)
 - [Keys](#keys)
 - [Screens](#screens)
 - [Commands](#commands)
-- [Inputs A to D](#inputs-a-to-d)
-- [The logic centre](#the-logic-centre)
+- [Commands that use CV or another track](#commands-that-use-cv-or-another-track)
+- [X, Y and the logic outputs](#x-y-and-the-logic-outputs)
 - [Outputs and Zhamba Split](#outputs-and-zhamba-split)
 - [Clock, run and reset](#clock-run-and-reset)
-- [Recording notes](#recording-notes)
+- [Recording from a keyboard](#recording-from-a-keyboard)
 - [Using a game controller](#using-a-game-controller)
-- [Things to try](#things-to-try)
-- [When something doesn't work](#when-something-doesnt-work)
+- [Patterns to try](#patterns-to-try)
+- [Problems](#problems)
 
 ## The panel
 
 ![The panel with its parts labelled](img/panel.jpg)
 
-The large screen on the left is where you write. The window on the right shows roughly the last bar of all 12 instruments, and each instrument's output jack is at the end of its row.
+| Part | What it's for |
+| --- | --- |
+| Main display, on the left | You write the song here. It has eight screens, and their names are always at the top. Click a name to open that screen |
+| Eight keys, below it | They move the cursor and change values. Your computer keyboard can do the same |
+| Inputs A to D | For CV and gates from other modules, which your patterns can react to |
+| X and Y, and the logic outputs | They compare two tracks and send out the result |
+| CLK, RUN and RST | For keeping time with other modules |
+| Instrument display, on the right | One row for each of the 12 instruments, showing the notes it has just played |
+| Outputs | One for each instrument, at the end of its row |
+| Zhamba Split | A second module. It turns one output into separate jacks for pitch, gate, velocity and so on |
 
-Click a name at the top of the screen to open that screen, click a cell to put the cursor there, or click an instrument's row to open its settings.
+### The eight keys
+
+<img src="img/keys.png" width="540" alt="The eight keys">
+
+| On the panel | On your keyboard |
+| --- | --- |
+| <kbd>SHIFT</kbd> | Shift |
+| <kbd>OPTION</kbd> | Z |
+| <kbd>EDIT</kbd> | X |
+| <kbd>PLAY</kbd> | Space |
+| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Arrow keys |
+
+This manual uses the names on the panel. When it says <kbd>EDIT</kbd>, press X.
+
+Click Zhamba before you type. Rack sends the keyboard to the module you clicked last.
 
 ## Your first pattern
 
-You need Zhamba, Zhamba Split and a basic voice. VCO, ADSR EG and VCA are in VCV's Fundamental set, which is free.
+Each picture shows the display as it looks when you've finished the steps below it. The blue numbers mark where to click in the step with the same number.
 
-| From | To |
-| --- | --- |
-| Zhamba, output 0 (the red jack at the top) | Zhamba Split, IN |
-| Zhamba Split, V/OCT | VCO, V/OCT |
-| Zhamba Split, GATE | ADSR EG, GATE |
-| VCO, SAW | VCA, input |
-| ADSR EG, ENV | VCA, CV |
-| VCA, output | your audio module |
+### 1. Connect a sound
 
-Click the top left cell on Zhamba's screen, under track 0. From now on your keyboard plays the module: the arrows move, **X** is EDIT, **Z** is OPTION, **Shift** is SHIFT and **Space** is PLAY.
+You need Zhamba, Zhamba Split, and four modules that you probably have already. VCO, ADSR EG and VCA are in VCV's free Fundamental collection, and AUDIO comes with Rack.
 
-1. Press X. Chain `00` is now in the song.
-2. Hold Shift and press Right to open that chain. Press X, and phrase `00` is in it.
-3. Shift and Right again opens the phrase. Press X for a note: `C-4`, velocity `64`, instrument `0`.
-4. Press Space. The phrase loops and you hear the note.
-5. Go down four steps and press X. You get the same note again. Hold X and press Right three times to take it up to `D#4`.
-6. Go down four more, press X, then hold X and press Up. That's an octave.
-7. Press Right three times to reach the first CMD column, and press X. `ARP 00` appears. Press Right once more to get to its value. Hold X, press Up three times and Right seven times. It now says `ARP 37`, and the note plays as a minor chord, one note at a time.
+![The patch](img/patch.jpg)
 
-<img src="img/first-pattern.png" width="540" alt="The phrase after step 7">
+| Cable | From | To |
+| --- | --- | --- |
+| Red | Zhamba, top output | Zhamba Split, IN |
+| Yellow | Zhamba Split, V/OCT | VCO, V/OCT |
+| Green | Zhamba Split, GATE | ADSR EG, GATE |
+| Blue | VCO, SAW | VCA, IN |
+| Purple | ADSR EG, ENV | VCA, the jack above IN |
+| White | VCA, OUT | AUDIO, L/MON |
 
-To pick another command, put the cursor on `ARP`, hold X and press Up or Down. The whole list opens. Choose with the arrows and let go of X.
+Choose your sound card in the AUDIO module if you haven't yet.
+
+### 2. Play one note
+
+<img src="img/first-note.png" width="540" alt="The PHRASE screen with one note">
+
+1. Click **PHRASE** at the top of the display.
+2. Click the first cell under **NOTE**.
+3. Press <kbd>EDIT</kbd> (X on your keyboard). A note appears.
+4. Press <kbd>PLAY</kbd> (Space).
+
+You should hear a steady note that starts again every two seconds.
+
+The screen shows a phrase, which is 16 steps long. The steps are numbered 0 to 9 and then A to F. They play from top to bottom, then from the top again, and the green triangle shows which one is playing.
+
+The first row now says `C-4 64 0`. That is the note C-4, played at velocity 64 by instrument 0.
+
+### 3. Add two more notes
+
+You can leave it playing while you do this.
+
+<img src="img/first-notes.png" width="540" alt="Three notes in the phrase">
+
+1. Click the NOTE cell in row 4.
+2. Press <kbd>EDIT</kbd>. You get another C-4.
+3. Hold <kbd>EDIT</kbd> and press <kbd>→</kbd> three times. The note goes up a semitone each time, to D#4.
+4. Click the NOTE cell in row 8.
+5. Press <kbd>EDIT</kbd>. You get D#4, because that was the last note you used.
+6. Hold <kbd>EDIT</kbd> and press <kbd>↑</kbd> once. The note goes up an octave, to D#5.
+
+To delete a note, click it, hold <kbd>EDIT</kbd> and press <kbd>OPTION</kbd>.
+
+### 4. Turn a note into an arpeggio
+
+A command changes how a step plays. There is room for three on every step, in the columns called CMD. This one is ARP, for arpeggio.
+
+<img src="img/first-arp.png" width="540" alt="ARP 37 on row 8">
+
+1. Click the first CMD cell in row 8.
+2. Press <kbd>EDIT</kbd>. `ARP 00` appears.
+3. Click the `00`.
+4. Hold <kbd>EDIT</kbd> and press <kbd>↑</kbd> three times. This raises the first digit: `30`.
+5. Still holding <kbd>EDIT</kbd>, press <kbd>→</kbd> seven times. This raises the second digit: `37`.
+
+Row 8 now jumps quickly between three notes: the one you wrote, the one 3 semitones above it, and the one 7 semitones above it. Together they make a minor chord.
+
+To use a different command, click `ARP`, hold <kbd>EDIT</kbd> and press <kbd>↓</kbd>. A list of all the commands opens. Move to the one you want with the arrows, then let go of <kbd>EDIT</kbd>.
 
 <img src="img/commands.png" width="540" alt="The list of commands">
 
-The notes run into each other because each one holds until the next. To shorten them, press Shift and Right to open INST, press Down and then Right to get to GATE, hold X and press Right three times. The gate now closes after 3 ticks, which is half a step.
+### 5. Make the notes shorter
 
-For a second track:
+At the moment every note lasts until the next one starts. The length of a note is a setting of the instrument, so you change it on the INST screen.
 
-1. Go back to SONG with Shift and Left, and move Right to track 1.
-2. Press X twice, quickly. The second press swaps the chain for one that isn't used yet, so you get `01`.
-3. Open the chain with Shift and Right, and press X twice again for a new phrase.
-4. Open the phrase. The cursor is still where you left it, so move it back to the NOTE column first. Press X for a note.
-5. Go to the INST column, hold X and press Right. The note now plays instrument 1, which comes out of the second output. Notes you add below it use instrument 1 too.
+<img src="img/first-gate.png" width="540" alt="The INST screen with GATE at 06">
 
-Press Space on SONG to hear both tracks. The song is saved with your patch.
+1. Click **INST** at the top of the display.
+2. Next to GATE it says `HOLD`. Click that.
+3. Hold <kbd>EDIT</kbd> and press <kbd>→</kbd> six times. `HOLD` changes to `06`.
 
-## How a song fits together
+There is now silence between the notes.
 
-**Song.** Eight tracks side by side. Each cell holds the number of a chain. A track plays down its own column, and when it reaches an empty cell it goes back to the top of that block. Tracks can be different lengths.
+The 6 is a number of ticks. Zhamba counts time in ticks, and one step lasts 6 of them, so each note is now one step long.
 
-**Chain.** Up to 16 phrases in a row, each with its own transpose.
+### 6. Put the phrase in a song
 
-**Phrase.** 16 steps. The same phrase can be in many chains, and the same chain can be in the song many times. Change it once and it changes everywhere. To change only one of them, clone it first.
+So far you've been looping one phrase. To build a song, you put phrases into a chain, and chains into the song.
 
-**Instrument.** Decides which output a note comes from: instrument 0 plays output 0, and so on up to B. Any track can play any instrument, and one track can switch instrument on every step. If two tracks play the same instrument, the later note cuts off the earlier one.
+<img src="img/first-chain.png" width="540" alt="The CHAIN screen">
 
-**Table.** 16 rows of transpose, velocity and commands that run while a note plays. Instrument 0 starts table 00 with every note, instrument 1 starts table 01, and so on. An empty table does nothing.
+1. Click **CHAIN** at the top of the display.
+2. Click the first cell under PH, which is short for phrase.
+3. Press <kbd>EDIT</kbd>. `00` appears. That is the phrase you just wrote.
 
-**Groove.** How many ticks each step lasts. There are 24 ticks in a quarter note, so a normal step is 6.
+<img src="img/first-song.png" width="540" alt="The SONG screen">
 
-Numbers are hexadecimal: after 9 come A to F, `10` is 16, and `FF` is 255. In a transpose, `FF` is -1, `FE` is -2, and `F4` is -12, an octave down. When the cursor is on a value, the line at the bottom of the screen usually says what it comes to in volts, ticks or semitones.
+1. Click **SONG** at the top of the display.
+2. Click the first cell of track 0.
+3. Press <kbd>EDIT</kbd>. `00` appears. That is the chain you just made.
+4. Press <kbd>PLAY</kbd> to stop, and again to start.
+
+It sounds the same as before, but you are now playing the song and not only the phrase. <kbd>PLAY</kbd> starts whatever screen you are on.
+
+### 7. Add a second track
+
+The second track uses instrument 1, which has its own output: the orange one, second from the top. Connect another Zhamba Split and another sound to it.
+
+<img src="img/second-song.png" width="540" alt="Chain 01 on track 1">
+
+1. Click **SONG** at the top of the display.
+2. Click the first cell of track 1.
+3. Press <kbd>EDIT</kbd> twice, quickly. The first press puts in chain `00` again. The second changes it to `01`, a chain you haven't used yet.
+
+<img src="img/second-chain.png" width="540" alt="Phrase 01 in chain 01">
+
+1. Click **CHAIN**. The top of the display now says CHAIN 01.
+2. Click the first cell under PH.
+3. Press <kbd>EDIT</kbd> twice, quickly. You get `01`, an empty phrase.
+
+<img src="img/second-phrase.png" width="540" alt="A note on instrument 1">
+
+1. Click **PHRASE**. The top of the display now says PHRASE 01.
+2. Click the first cell under NOTE.
+3. Press <kbd>EDIT</kbd>. A note appears.
+4. Click the `0` under INST.
+5. Hold <kbd>EDIT</kbd> and press <kbd>→</kbd> once. The `0` changes to `1`, so this note now goes to instrument 1.
+
+To hear both tracks, go back to **SONG**, stop, and press <kbd>PLAY</kbd> again. A track that you add while the song is playing only joins in after you stop and start.
+
+Zhamba saves the song with your Rack patch. Rack's undo works on every change you make.
+
+## How a song is put together
+
+![A song contains chains, and a chain contains phrases](img/parts.png)
+
+- **The song** has eight tracks, side by side. Each cell holds the number of a chain. Every track plays down its own column. When it gets to an empty cell, it goes back to the top and repeats.
+- **A chain** is a list of up to 16 phrases, played one after another.
+- **A phrase** has 16 steps, with the notes and commands.
+
+In the picture, the first cell of the song says `00`, which means chain 00. The first line of chain 00 says `00`, which means phrase 00.
+
+You can use the same phrase or chain in as many places as you like. When you change it, it changes in all of them. To change it in only one place, [clone it](#copy-paste-and-clone) first.
+
+**Tracks and instruments are different things.** A track plays the notes. An instrument decides which output they come from. Any track can use any instrument, and it can change instrument on every step. If two tracks use the same instrument at once, the newer note replaces the older one.
+
+### About the numbers
+
+Zhamba counts in hexadecimal, like most trackers. After 9 come A, B, C, D, E and F, and then 10. So `0A` is ten, `10` is sixteen, and `FF` is 255.
+
+When a value can go below zero, it counts back from `FF`. So `FF` is -1, `FE` is -2, and `F4` is -12, which is one octave down.
+
+You rarely have to work it out. The line at the bottom of the display tells you what most values mean, such as "Gate closes after 6 ticks".
 
 ## Keys
 
-| Key | Computer keyboard |
+You can press the keys on your keyboard, with the mouse, or by sending a gate to the jack above each key.
+
+With the mouse, there are two ways to hold one key while you press another:
+
+- Press the first key, keep the mouse button down, and slide onto the second.
+- Right-click the first key. It stays down until you right-click it again.
+
+If you hold an arrow, it repeats. To change how quickly, right-click the panel and choose Repeat delay or Repeat interval.
+
+In the tables below, <kbd>EDIT</kbd> + <kbd>→</kbd> means hold <kbd>EDIT</kbd> and press <kbd>→</kbd>.
+
+### Move around
+
+| To do this | Press |
 | --- | --- |
-| Arrows | Arrows |
-| SHIFT | Shift |
-| OPTION | Z |
-| EDIT | X |
-| PLAY | Space |
+| Move the cursor | An arrow, or click a cell |
+| Open the next screen | <kbd>SHIFT</kbd> + an arrow, or click its name |
+| Go to the next track, on CHAIN and PHRASE | <kbd>OPTION</kbd> + <kbd>←</kbd> or <kbd>→</kbd> |
+| Go to the next phrase of the chain, on PHRASE | <kbd>OPTION</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd> |
+| Go to the next chain of the track, on CHAIN | <kbd>OPTION</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd> |
+| Go to the next instrument, on INST and MODS | <kbd>OPTION</kbd> + <kbd>←</kbd> or <kbd>→</kbd> |
+| Go to the next table or groove, on TABLE and GROOVE | <kbd>OPTION</kbd> + <kbd>←</kbd> or <kbd>→</kbd> |
+| Move 16 rows, on SONG | <kbd>OPTION</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd> |
 
-There are three ways to press them, and you can mix them:
+<kbd>SHIFT</kbd> and the arrows follow the names at the top of the display. PHRASE is to the right of CHAIN, and GROOVE is above PHRASE.
 
-- **Keyboard.** Click the module once so that it has the focus. Click anywhere else and the keyboard goes back to Rack. Shortcuts with Ctrl, Cmd or Alt always go to Rack.
-- **Mouse.** Click the keys on the panel. To hold two, press the first and slide onto the second. Right-click a key to keep it held, and right-click it again to let go.
-- **Gates.** Each key has an input above it. The key is down for as long as the gate is high.
+### Change things
 
-Held arrows repeat. Right-click the panel to set how soon that starts (Repeat delay) and how fast it goes (Repeat interval). Rack keeps those two settings for every patch.
-
-In these tables, hold the first key and press the second.
-
-### Moving around
-
-| Keys | What happens |
+| To do this | Press |
 | --- | --- |
-| Arrows | Move the cursor |
-| SHIFT + arrows | Go to the next screen. SONG, CHAIN, PHRASE, INST and TABLE are in a row, with PROJECT, GROOVE and MODS above |
-| OPTION + left or right | Previous or next track on CHAIN and PHRASE, instrument on INST and MODS, table on TABLE, groove on GROOVE |
-| OPTION + up or down | 16 rows on SONG, the track's next chain on CHAIN, the chain's next phrase on PHRASE, 16 numbers on TABLE and GROOVE |
+| Fill an empty cell with the last value you used | <kbd>EDIT</kbd> |
+| Get the next unused chain or phrase | <kbd>EDIT</kbd> twice, quickly |
+| Change a value a little | <kbd>EDIT</kbd> + <kbd>←</kbd> or <kbd>→</kbd> |
+| Change a value a lot: a note by an octave, a number by 16, the tempo by 10 | <kbd>EDIT</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd> |
+| Open the list of commands | <kbd>EDIT</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd>, on a command |
+| Delete | <kbd>EDIT</kbd> + <kbd>OPTION</kbd> |
+| End a note early, by writing `OFF` | <kbd>EDIT</kbd> + <kbd>OPTION</kbd>, on an empty NOTE cell |
+| Set a setting back to its default | <kbd>EDIT</kbd> + <kbd>OPTION</kbd>, on INST, MODS and PROJECT |
 
-### Editing
+When the song is stopped and you hold <kbd>EDIT</kbd> on a step, you hear that step with its commands.
 
-| Keys | What happens |
+### Copy, paste and clone
+
+To copy:
+
+1. Put the cursor where you want to start.
+2. Hold <kbd>SHIFT</kbd> and press <kbd>OPTION</kbd>. Let go of both. You have now selected one cell.
+3. Make the selection larger with the arrows.
+4. Press <kbd>OPTION</kbd> to copy it. To cut it, press <kbd>EDIT</kbd> + <kbd>OPTION</kbd>.
+5. Move the cursor to the new place and press <kbd>SHIFT</kbd> + <kbd>EDIT</kbd> to paste.
+
+In step 2 you can keep <kbd>SHIFT</kbd> down and press <kbd>OPTION</kbd> again to select the whole row, and a third time to select everything.
+
+While something is selected, you can also do this:
+
+| To do this | Press |
 | --- | --- |
-| EDIT on an empty cell | Puts in whatever you used last |
-| EDIT twice, quickly | On a chain or phrase number: the next unused one. This also works on the values of TBL and GRV |
-| EDIT + left or right | Small change: 1, or the next note in the song's scale |
-| EDIT + up or down | Large change: 16, an octave, or 10 BPM |
-| EDIT + up or down on a command | Opens the list of commands |
-| EDIT + up or down on GROOVE | Swing: moves ticks between this row and the one next to it |
-| EDIT + OPTION | Deletes. On an empty note it puts in `OFF`, which ends the note before it. On INST, MODS and PROJECT it sets the value back to its default |
+| Raise or lower every selected value | <kbd>EDIT</kbd> + <kbd>←</kbd> or <kbd>→</kbd> |
+| Move the selected cells up or down | <kbd>EDIT</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd> |
+| Fill in the values between the first and last row. Select at least three rows of one column | <kbd>SHIFT</kbd> + <kbd>EDIT</kbd> |
 
-While you hold EDIT on a step you hear that step, with its commands, unless the song is playing. You can switch this off with NOTE PREVIEW on PROJECT.
+Cloning makes a separate copy of a phrase or chain, so that you can change one without changing the other:
 
-### Selecting and copying
+1. Put the cursor on a phrase number on CHAIN, or on a chain number on SONG.
+2. Hold <kbd>SHIFT</kbd>. Press <kbd>OPTION</kbd>, then <kbd>EDIT</kbd>.
 
-| Keys | What happens |
+The number in the cell changes. It is now the number of the copy.
+
+### Play, mute and solo
+
+| To do this | Press |
 | --- | --- |
-| SHIFT + OPTION | Starts a selection. With SHIFT still down, press OPTION again for the whole row, and once more for everything |
-| Arrows | Change the size of the selection |
-| OPTION | Copy |
-| EDIT + OPTION | Cut |
-| SHIFT + EDIT | Paste |
-| EDIT + left or right | Change every value in the selection |
-| EDIT + up or down | Move the selection |
-| SHIFT + EDIT, with three or more rows of one column selected | Fill in the values between the first and the last |
-| SHIFT + OPTION, then EDIT while SHIFT is still down | Clone: copy the chain or phrase under the cursor to an unused number and use that one here. This also works on the values of TBL and GRV |
-
-### Playing
-
-| Keys | What happens |
-| --- | --- |
-| PLAY | Start or stop. On SONG and PROJECT it plays the song, on CHAIN the chain, and on the other screens the phrase |
-| SHIFT + PLAY | Play the song from the cursor's row, from any screen |
-| OPTION + SHIFT | Mute the track for as long as you hold it. Let go of OPTION first and it stays muted |
-| OPTION + PLAY | The same for solo |
-| SHIFT + OPTION + PLAY | Unmute everything |
-| EDIT + PLAY | Start or stop [recording](#recording-notes). On INST, MODS and TABLE it plays the instrument instead |
-
-A green triangle marks every row that is playing. It is dimmer if the track is muted.
+| Start or stop what is on the screen: the song, the chain or the phrase | <kbd>PLAY</kbd> |
+| Play the song from the row the cursor is on in SONG | <kbd>SHIFT</kbd> + <kbd>PLAY</kbd> |
+| Mute this track while you hold the keys | <kbd>OPTION</kbd> + <kbd>SHIFT</kbd> |
+| Mute this track and leave it muted | The same, but let go of <kbd>OPTION</kbd> first |
+| Solo this track | <kbd>OPTION</kbd> + <kbd>PLAY</kbd>. It works like mute |
+| Unmute all tracks | <kbd>SHIFT</kbd> + <kbd>OPTION</kbd> + <kbd>PLAY</kbd> |
+| Hear the instrument, on INST, MODS and TABLE | <kbd>EDIT</kbd> + <kbd>PLAY</kbd> |
+| Start or stop [recording](#recording-from-a-keyboard), on the other screens | <kbd>EDIT</kbd> + <kbd>PLAY</kbd> |
 
 ## Screens
 
@@ -156,68 +291,101 @@ A green triangle marks every row that is playing. It is dimmer if the track is m
 
 <img src="img/song.png" width="540" alt="The SONG screen">
 
-One column for each track, 256 rows. Here all six tracks are filled down to row 03, so each one loops over those four rows.
+There is one column for each track and room for 256 rows. A green triangle shows which row each track is playing. It is dimmer when the track is muted.
+
+In this picture the first six tracks have four rows each. When a track finishes row 03, it goes back to row 00.
+
+You can keep a second part of the song further down, below an empty row. Put the cursor on its first row and press <kbd>SHIFT</kbd> + <kbd>PLAY</kbd> to play it. It repeats by itself, separately from the part above.
 
 ### CHAIN
 
 <img src="img/chain.png" width="540" alt="The CHAIN screen">
 
-PH is the phrase and TSP its transpose in semitones. STEPS shows what is in each phrase: one block for each note, in the colour of its instrument, and taller when it is louder.
+- **PH** is the number of the phrase.
+- **TSP** transposes that phrase, in semitones.
+- **STEPS** is a small picture of the phrase. Each block is a note. Its colour shows the instrument and its height shows the velocity.
 
 ### PHRASE
 
 <img src="img/phrase.png" width="540" alt="The PHRASE screen">
 
-- **NOTE.** `C-4` is 0 V. `OFF` ends the note.
-- **VEL.** `00` to `7F`. A note without one plays at `64`.
-- **INST.** `0` to `B`. The colour is the same as the output jack's.
-- **CMD.** Three commands, run from left to right.
+- **NOTE** is the pitch. `C-4` sends 0 V. `OFF` ends the note that is playing.
+- **VEL** is the velocity, from `00` to `7F`.
+- **INST** is the instrument, from `0` to `B`. It has the same colour as that instrument's output jack.
+- **CMD** is a [command](#commands) and its value. Each step can have three, and they run from left to right.
 
-A note needs an instrument to open the gate. If you delete the number in the INST column, the note only changes the pitch, which is how you play legato. An instrument number with no note plays the track's last note again.
+If you delete the number under INST, the step changes the pitch without starting a new note. Use this for legato. If you delete the note and keep the number under INST, the step plays the previous note again.
 
 ### INST
 
 <img src="img/inst.png" width="540" alt="The INST screen">
 
+These are the settings of one instrument. To see another one, click its row in the instrument display on the right.
+
 | Setting | What it does |
 | --- | --- |
-| NAME | Up to eight characters. EDIT and an arrow changes the letter |
-| TRANSPOSE | In semitones |
-| GATE | How many ticks the gate stays open. HOLD keeps it open until the next note |
-| TABLE | The table that starts with each note, or none |
-| TABLE SPEED | Ticks for each table row. `00` moves one row for each note |
-| ARP SPEED | Ticks for each note of an `ARP` |
-| VEL | What velocity does when the gate closes. HOLD keeps it, so a release isn't cut short. GATE takes it to 0 V |
+| NAME | Up to eight letters. Hold <kbd>EDIT</kbd> and press an arrow to change a letter |
+| TRANSPOSE | Moves all notes of this instrument, in semitones |
+| GATE | How long a note lasts, in ticks. `HOLD` means until the next note |
+| TABLE | The [table](#table) that starts with every note |
+| TABLE SPEED | How many ticks each row of the table lasts. With `00`, the table moves on one row with every note |
+| ARP SPEED | How many ticks each note of an `ARP` lasts |
+| VEL | What the velocity output does when a note ends. `HOLD` keeps the voltage. `GATE` drops it to 0 V |
 
-Below that are the instrument's eight signals with their voltages now. For MOD and the CCs you set the range, 0 to 10 V or -5 to 5 V, and the value that every new note starts from. You can name the CCs after what you've patched them to.
+The lower half shows the eight signals this instrument sends out, with the voltage of each one now. MOD and CC1 to CC4 are extra outputs that you can use for anything, such as the cutoff of a filter:
+
+- **NAME** is a reminder of what you connected it to.
+- **RANGE** is 0 to 10 V, or -5 to 5 V.
+- **VALUE** is where the voltage starts with every new note. Commands and modulators move it from there.
 
 ### MODS
 
 <img src="img/mods.png" width="540" alt="The MODS screen">
 
-Three modulators for each instrument. Each goes to PITCH, VEL, MOD or one of the CCs of that instrument.
+Each instrument has three modulators. Set the type of each one, where it goes (TO) and how strong it is (AMOUNT). It can go to the instrument's own pitch, velocity, MOD or CC1 to CC4.
 
-| Type | Settings |
+| Type | What it does |
 | --- | --- |
-| AHD | Attack, hold and decay in ticks. It runs once with every note, and the gate doesn't matter |
-| ADSR | Attack, decay and release in ticks, and sustain as a level. The release starts when the gate closes |
-| LFO | Shape, and how many steps one cycle takes. FREE keeps running, RETR restarts with every note, ONCE plays one cycle and stops |
+| AHD | An envelope with attack, hold and decay. It runs to the end, even if the note is shorter |
+| ADSR | An envelope with attack, decay, sustain and release. The release starts when the note ends |
+| LFO | A repeating shape. STEPS is the length of one cycle, in steps |
 
-AMOUNT goes from `-7F` to `+7F`. On PITCH, `04` is one semitone. On MOD and the CCs, `7F` is 10 V for an envelope and 5 V either way for an LFO, added to the value on INST. On VEL, the modulator shapes the velocity output, so you can patch VEL straight into a VCA and leave out the envelope module.
+Times are in ticks. An LFO also has a TRIG setting:
+
+- `FREE` keeps running from note to note.
+- `RETR` starts again with every note.
+- `ONCE` runs through one cycle and stops.
+
+AMOUNT goes from `-7F` to `+7F`. What that comes to depends on where it goes:
+
+- On PITCH, `04` is one semitone.
+- On MOD and the CCs, `7F` is 10 V for an envelope, and 5 V up and down for an LFO. It is added to the VALUE on the INST screen.
+- On VEL, it shapes the velocity output. You can connect VEL to a VCA and use this in place of an envelope module.
 
 ### TABLE
 
 <img src="img/table.png" width="540" alt="The TABLE screen">
 
-This one plays the note, then the octave above, then goes back and forth between the note and a fifth above, because `HOP 02` in row 4 returns to row 2. The VEL column makes the later notes quieter. The instrument's TABLE SPEED is `06` here, so each row is one step long.
+A table is a list of small changes that runs while a note plays. Every row can transpose the note, change its velocity and run commands. Instrument 0 uses table 00, instrument 1 uses table 01, and so on, unless you change TABLE on the INST screen.
 
-After row F a table starts again from row 0. It stops when the gate closes.
+This one belongs to an instrument with TABLE SPEED at `06`, so each row lasts one step:
+
+- Row 0 plays the note as it is.
+- Row 1 plays it 12 semitones higher.
+- Rows 2 and 3 play the note, then the note 7 semitones higher.
+- Row 4 isn't played. `HOP 02` sends the table straight back to row 2, so rows 2 and 3 keep repeating.
+
+The numbers under VEL get smaller, so the note fades. The table stops when the note ends. If you don't use `HOP`, it goes back to the top after row F.
 
 ### GROOVE
 
 <img src="img/groove.png" width="540" alt="The GROOVE screen">
 
-Ticks for each step, repeated from the first empty row on. `07` and `05` swing the song a little, and `08` and `04` swing it more. `00` skips the step. Every track starts on groove 00, and `GRV` puts one track on another.
+A groove sets how many ticks each step lasts. The normal length is 6.
+
+To swing the song, make every second step late: write `07` in row 0 and `05` in row 1. For more swing, use `08` and `04`. The quickest way is to put the cursor on row 0, hold <kbd>EDIT</kbd> and press <kbd>↑</kbd>. That adds a tick to this row and takes one from the next.
+
+The groove repeats when it gets to an empty row. All tracks use groove 00 at first. You can give one track a different groove with the command `GRV`.
 
 ### PROJECT
 
@@ -227,174 +395,209 @@ Ticks for each step, repeated from the first empty row on. `07` and `05` swing t
 | --- | --- |
 | TEMPO | 20 to 300 BPM |
 | TRANSPOSE | Moves the whole song, in semitones |
-| KEY | A key and a scale. Notes move to the nearest note in the scale as they play. CHROMATIC leaves them alone |
-| CLOCK IN | Clock pulses in a quarter note: 4, 8, 12 or 24 |
-| RUN IN | TRIGGER starts and stops with each trigger. GATE plays while the gate is high |
-| INPUTS | The range of A to D: 0 to 10 V or -5 to 5 V |
-| RECORD | Which inputs pitch, gate and velocity come from |
-| RECORD RANGE | V/OCT, or 1 to 5 octaves over the input's range, for recording from an LFO or a knob |
-| NOTE PREVIEW | Hear a step while you hold EDIT on it |
-| THEME | Colours of the screen: WINE, NAVY, LAGOON, AMBER, PAPER or MONO |
-| NEW SONG | Press EDIT twice to clear the song. You can undo it |
+| KEY | The key and the scale. When a note isn't in the scale, Zhamba plays the nearest one that is. `CHROMATIC` turns this off |
+| CLOCK IN | How many clock pulses there are in a quarter note: 4, 8, 12 or 24 |
+| RUN IN | With `TRIGGER`, each trigger starts or stops the song. With `GATE`, the song plays while the gate is high |
+| INPUTS | The voltage range of each input, A to D: 0 to 10 V, or -5 to 5 V |
+| RECORD | Which inputs to record the pitch, gate and velocity from |
+| RECORD RANGE | `V/OCT` for a keyboard or a sequencer. With `1 OCT` to `5 OCT`, the whole range of the input covers that many octaves, which suits an LFO or a knob |
+| NOTE PREVIEW | Whether you hear a step while you hold <kbd>EDIT</kbd> on it |
+| THEME | The colours of the display |
+| NEW SONG | Press <kbd>EDIT</kbd> twice to clear the song. You can undo it |
 
 ## Commands
 
-`x` and `y` are the two digits of the value, and `xx` is both together.
+You write commands in the CMD columns of a phrase or a table. A command has three letters and a two-digit value.
+
+Some commands use the value as one number. The tables below write that as `xx`. Others use each digit for something different, written as `x` and `y`. In `ARP 37`, for example, `x` is 3 and `y` is 7.
 
 ### Pitch
 
-| Command | What it does |
-| --- | --- |
-| `ARP xy` | Arpeggio: the note, `x` semitones up, `y` semitones up |
-| `SLD xx` | Slide to this note over `xx` ticks |
-| `VIB xy` | Vibrato with speed `x` and depth `y` |
-| `TSP xx` | Transpose the track by `xx` semitones, until the next `TSP`. `F4` is an octave down |
+| Command | What it does | Example |
+| --- | --- | --- |
+| `ARP xy` | Arpeggio. Plays the note, then `x` semitones above it, then `y` semitones above it, and repeats | `ARP 37` is a minor chord, `ARP 47` is major |
+| `SLD xx` | Slides from the previous note to this one in `xx` ticks | `SLD 06` takes one step |
+| `VIB xy` | Vibrato. `x` is the speed and `y` is the depth | `VIB 54` goes half a semitone up and down, about 6 times a second at 120 BPM |
+| `TSP xx` | Transposes the track by `xx` semitones, until the next `TSP` | `TSP 0C` is an octave up, `TSP F4` an octave down, `TSP 00` back to normal |
 
-### Playing
+### Playing notes
 
-| Command | What it does |
-| --- | --- |
-| `CHA xx` | Chance of playing the note and the commands to the left. `80` is half the time, `FF` is always |
-| `DEL xx` | Play the step `xx` ticks late |
-| `KIL xx` | End the note after `xx` ticks |
-| `RET xy` | Play the note again every `y` ticks until the track's next note, an `OFF` or a `KIL`. Each one lasts as long as the instrument's GATE. `x` from 1 to 7 makes each one quieter and stops at silence. `x` from 9 to F makes each one louder |
-| `REP xx` | Repeat this column's last command on the steps below, adding `xx` each time. `REP 00` ends it |
-| `RND xy` | Add up to `x` and up to `y` to the two digits of the command on its left. In the first column it changes the note: up to `x` octaves and `y` semitones higher |
-| `INS xx` | Play this step on instrument `xx`, `00` to `0B` |
+| Command | What it does | Example |
+| --- | --- | --- |
+| `CHA xx` | Chance. Sometimes leaves out the note and any commands to the left of this one | `CHA 80` plays it half the time |
+| `DEL xx` | Plays the step `xx` ticks late | `DEL 03` is half a step late |
+| `KIL xx` | Ends the note after `xx` ticks | `KIL 03` ends it after half a step |
+| `RET xy` | Retrigger. Plays the note again every `y` ticks until the next note. `x` changes the velocity each time: 1 to 7 makes it quieter, 9 to F makes it louder | `RET 03` plays twice in each step. `RET 23` does the same and fades out |
+| `REP xx` | Repeats the last command of this column on every step from here on, and adds `xx` each time. `REP 00` ends it | `CC1 10`, then `REP 08` on the next step, gives 18, 20, 28 and so on |
+| `RND xy` | Random. Adds up to `x` to the first digit and up to `y` to the second digit of the command on its left. In the first CMD column it raises the note, by up to `x` octaves and `y` semitones | `RND 07` in the first column raises the note by 0 to 7 semitones |
+| `INS xx` | Plays this step on another instrument | `INS 03` plays it on instrument 3 |
 
 ### Outputs
 
-| Command | What it does |
-| --- | --- |
-| `VEL xx` | Velocity, `00` to `7F` |
-| `MOD xx` | The MOD signal, over its whole range |
-| `CC1 xx` to `CC4 xx` | The CCs, over their whole range |
+These set a voltage. It lasts until the instrument's next note. On a step without a note, they change the note that is already playing.
 
-These last until the instrument's next note, which goes back to the values on INST. On a step without a note they change the note that is playing.
+| Command | What it does | Example |
+| --- | --- | --- |
+| `VEL xx` | The velocity output, `00` to `7F` | `VEL 40` is 5 V |
+| `MOD xx` | The MOD output, `00` to `FF` | `MOD 80` is 5 V, if the range is 0 to 10 V |
+| `CC1 xx` to `CC4 xx` | The outputs CC1 to CC4, `00` to `FF` | `CC1 FF` is the highest voltage |
 
 ### Song
 
 | Command | What it does |
 | --- | --- |
-| `HOP xy` | With `x` at 0, go to step `y` of the next phrase. `HOP 00` on step 8 makes a phrase eight steps long. With `x` from 1 to E, go back to step `y`, `x` times. `HOP FF` stops the track. In a table, `x` at 0 loops to row `y` for as long as the note lasts |
-| `GRV xx` | Put this track on groove `xx` |
-| `TBL xx` | Run table `xx` on this note |
-| `TMP xx` | Tempo in BPM, `14` to `FF`. `78` is 120 |
+| `HOP 0y` | Ends the phrase here and goes to step `y` of the next one. `HOP 00` on step 8 makes a phrase 8 steps long |
+| `HOP xy`, with `x` from 1 to E | Goes back to step `y`, `x` times. `HOP 24` on step 7 plays steps 4, 5 and 6 three times, then carries on |
+| `HOP FF` | Stops the track |
+| `GRV xx` | Changes this track to groove `xx` |
+| `TBL xx` | Runs table `xx` on this note |
+| `TMP xx` | Sets the tempo in BPM. `TMP 78` is 120 |
 
-### Commands that listen
+In a table, `HOP 0y` goes back to row `y` of the same table and keeps looping.
 
-These six read a track, an input or a result of the logic centre. The first digit says which:
+## Commands that use CV or another track
 
-| First digit | What it reads |
+Six commands depend on something outside the step: a voltage at one of the inputs A to D, or what another track is playing.
+
+Say you connect a button that sends a gate to input A. Write `IFH A0` on a step, and that step only plays while you hold the button. `IFH` means "if high" and the `A` is the input.
+
+The first digit always says what the command looks at:
+
+| First digit | What it looks at |
 | --- | --- |
-| `0` to `7` | A track. It is high while a note plays, and its level is the velocity |
-| `A` to `D` | An input. It is high from 1 V up, and its level is where it is in the range set on PROJECT |
-| `8` `9` `E` `F` | MIN, MAX, DIFF and S&H of the [logic centre](#the-logic-centre), or AND, OR, XOR and X>Y where a command wants a gate |
+| `A` to `D` | An input |
+| `0` to `7` | A track |
+| `8`, `9`, `E`, `F` | One of the [logic outputs](#x-y-and-the-logic-outputs) |
 
-So `NTE 30` plays the note of track 3, and `IFH B0` needs a gate at input B.
+An input is high when it gets 1 V or more. A track is high while one of its notes is playing.
 
-| Command | What it does |
-| --- | --- |
-| `NTE xy` | Take the note from `x`, in the song's scale. With `y` at 0, that's the note the track is playing, or the input's V/OCT. With `y` from 1 to 9, the step's note goes up by the level of `x`, over a range of `y` octaves |
-| `INP xy` | The level of `x` turns the command on its left down: nothing at the bottom, the whole value at the top. In the first column it turns down the velocity. `y` at 1 reverses it: the whole value at the bottom, nothing at the top |
-| `IFH xy` | Play the note and the commands to the left only if `x` is high. `y` at 1: only if it is low |
-| `JMP xy` | Jump to the step that the level of `x` points at, out of the first `y` steps. `y` at 0 means all 16 |
-| `HLD xy` | Stay on this step while `x` is high. `y` at 1: while it is low |
-| `REV xy` | Play backwards while `x` is high. `y` at 1: while it is low |
-
-After `INP`, a `RET`, `ARP` or `VIB` keeps following the input until the note ends.
-
-A step that reads another track hears the note that track plays at the same moment, and it doesn't matter which track comes first. If the track you read is itself reading another one on that step, you get its previous note.
-
-## Inputs A to D
-
-These four do nothing by themselves. Commands read them, X and Y can be set to them, and recording uses them. The display next to each jack shows the voltage, and its letter lights up when a command reads it.
-
-Some uses:
-
-- A gate from a button or a sequencer, to let extra steps through with `IFH`.
-- An LFO, to change how strong a command is with `INP`.
-- V/OCT from a keyboard or another sequencer, for notes with `NTE`.
-
-## The logic centre
-
-The logic centre is the strip in the middle, with the knobs X and Y. Each knob chooses something to listen to: a track, 0 to 7, or an input, A to D. Turn it or click a number around it. The lights around the knobs flash with every track and input, so you can see what is playing before you choose.
-
-The jacks below compare the two:
-
-| Jack | What it gives you | In a command |
+| Command | What it does | Example |
 | --- | --- | --- |
-| MIN | V/OCT of the lower one | `8`, for a note or level |
-| MAX | V/OCT of the higher one | `9`, for a note or level |
-| DIFF | X minus Y in volts | `E`, for a note or level |
-| S&H | V/OCT of X, held each time Y plays a note | `F`, for a note or level |
-| AND | Gate while both play | `8`, for a gate |
-| OR | Gate while either plays | `9`, for a gate |
-| XOR | Gate while only one plays | `E`, for a gate |
-| X>Y | Gate while X is higher | `F`, for a gate |
+| `IFH xy` | Plays the note, and the commands to its left, only if `x` is high. If `y` is 1, only if `x` is low | `IFH A0` plays while input A is high. `IFH 01` plays while track 0 is silent |
+| `NTE x0` | Uses the note from `x` in place of the one you wrote | `NTE A0` takes it from a keyboard at input A. `NTE 30` plays the same note as track 3 |
+| `NTE xy`, with `y` from 1 to 9 | Raises the note you wrote by up to `y` octaves, depending on the voltage | `NTE A2` raises it by an octave when input A is halfway up |
+| `INP xy` | Lets `x` control how strong the command on its left is. If `y` is 1, it works the other way round | `RET 03` followed by `INP A0`: no retrigger at 0 V, full retrigger at 10 V |
+| `JMP xy` | Jumps to one of the first `y` steps. The voltage chooses which one. `y` at 0 means all 16 | `JMP A4` jumps to step 0, 1, 2 or 3 |
+| `HLD xy` | Repeats this step while `x` is high. If `y` is 1, while it is low | `HLD A0` stays on the step until you let go of a button at input A |
+| `REV xy` | Plays backwards while `x` is high. If `y` is 1, while it is low | `REV A0` plays backwards while you hold a button at input A |
 
-The gates go straight into a drum or an envelope. For a voice that plays the lower of two tracks, patch MIN to its V/OCT and AND to its gate. For the higher one, use MAX and OR.
+`INP`, `JMP` and `NTE` with `y` from 1 to 9 use how high the voltage is, within the range you set for that input on PROJECT. When they look at a track, they use the velocity of its note.
 
-S&H is the only one whose gate has no jack here, because it is the gate of Y. Patch S&H into a Zhamba Split and you get it there. The other seven work in a splitter too.
+`INP` in the first CMD column controls the velocity of the note, because there is no command on its left.
 
-The jacks above the knobs move X and Y with CV, one place for each volt. With the knob at 0, 0 to 7 V choose the tracks and 8 to 11 V the inputs, and then it starts over.
+If a step looks at a track that starts a note at the same moment, it gets that new note. It makes no difference which track is further to the left.
 
-The details, for when you need them:
+The small display beside each input shows its voltage. The letter lights up when a command uses that input.
 
-- A track counts as playing while the gate of its last note is open. A track that is muted or stopped isn't playing, and neither is one whose instrument was taken by another track.
-- An input is read as V/OCT, and counts as playing from 1 V up. MIN and MAX always include it. An input with nothing in it is 0 V, which is `C-4`.
-- If only one of the two tracks plays, MIN and MAX both follow that one. The MIN jack is the exception: it waits until both play again, so that a voice on MIN and AND finishes its release on the right note. If neither plays, both stay where they were.
-- DIFF uses the last note of a track that isn't playing.
-- X>Y is only high while one of its tracks plays. With an input on both X and Y it compares all the time.
-- When X or Y starts a new note, open gates close for 1 ms so that envelopes restart. On X>Y only Y does this. Turning a knob doesn't restart anything.
-- The jacks follow slides, vibrato and modulators. Commands read the plain note.
+## X, Y and the logic outputs
+
+This section compares two tracks and sends out the result. For example, you can make a third voice that always plays the higher note of two melodies:
+
+<img src="img/logic.png" width="540" alt="X, Y and the logic outputs">
+
+1. Turn X to the first melody's track. Here it is track 4.
+2. Turn Y to the second melody's track. Here it is track 3.
+3. Connect MAX to V/OCT of an oscillator.
+4. Connect OR to the gate of its envelope.
+
+You can also click a number around a knob. The numbers 0 to 7 are the tracks and A to D are the inputs. The lights beside the numbers flash when a track plays, so you can see which ones are busy.
+
+The jacks on the left send a pitch:
+
+| Jack | What it sends |
+| --- | --- |
+| MIN | The lower note of X and Y |
+| MAX | The higher note of X and Y |
+| DIFF | The pitch of X minus the pitch of Y, in volts |
+| S&H | The note of X at the moment when Y last started a note. It stays there until Y starts another |
+
+The jacks on the right send a gate:
+
+| Jack | When the gate is high |
+| --- | --- |
+| AND | Both are playing |
+| OR | At least one is playing |
+| XOR | Exactly one is playing |
+| X>Y | X is higher than Y |
+
+For a voice from MIN, use AND as its gate. For MAX, use OR. For S&H you need the gate of Y: connect S&H to a Zhamba Split, and the split's GATE jack gives you that.
+
+The jack above each knob changes it with CV, one position for each volt.
+
+### Using the results in a pattern
+
+The [commands above](#commands-that-use-cv-or-another-track) can look at these results too. `IFH`, `HLD` and `REV` use the gate, and the others use the pitch.
+
+| First digit | Gate | Pitch |
+| --- | --- | --- |
+| `8` | AND | MIN |
+| `9` | OR | MAX |
+| `E` | XOR | DIFF |
+| `F` | X>Y | S&H |
+
+So `IFH 80` plays a step only while X and Y both play, and `NTE 90` plays the higher note of the two.
+
+### Exactly how it behaves
+
+- **Muted tracks.** A muted or stopped track counts as silent.
+- **Only one of two tracks is playing.** MAX, and commands that use MIN or MAX, follow the one that plays. The MIN jack keeps its last note until both play again, so the end of a voice on MIN and AND stays in tune.
+- **Neither is playing.** MIN and MAX keep their last note.
+- **Inputs.** An input is read as V/OCT, and it counts as playing from 1 V up. MIN and MAX always include it. An input with no cable is 0 V, which is C-4.
+- **DIFF** uses the last note of a track that has stopped.
+- **X>Y** is only high while one of the tracks is playing. If X and Y are both inputs, it compares them all the time.
+- **New notes.** When X or Y starts a new note, an open gate closes for 1 ms so that envelopes start again. X>Y only does this for Y.
+- **Slides, vibrato and modulators.** The jacks follow them. Commands use the note without them.
 
 ## Outputs and Zhamba Split
 
-Each instrument's jack is one polyphonic cable with eight channels:
+Every instrument has one output, which carries eight signals in one polyphonic cable. Zhamba Split gives each signal its own jack, and its display shows which instrument it is connected to. Other polyphonic split modules work too.
 
-| Channel | Signal | Range |
+| Channel | Signal | Voltage |
 | --- | --- | --- |
-| 1 | V/OCT | 0 V is `C-4` |
+| 1 | V/OCT | 0 V is C-4 |
 | 2 | GATE | 0 or 10 V |
 | 3 | VEL | 0 to 10 V |
-| 4 | MOD | 0 to 10 V or -5 to 5 V, set on INST |
-| 5 to 8 | CC1 to CC4 | 0 to 10 V or -5 to 5 V, set on INST |
+| 4 | MOD | 0 to 10 V, or -5 to 5 V |
+| 5 to 8 | CC1 to CC4 | 0 to 10 V, or -5 to 5 V |
 
-Zhamba Split gives each channel its own jack and shows which instrument it is connected to. Any other polyphonic split module works as well.
+You choose the range of MOD and the CCs on the INST screen.
 
-If a note starts while the gate is still open, the gate closes for 1 ms so that envelopes restart.
-
-The jacks of the logic centre each carry a single voltage, from -10 to 10 V, or 0 or 10 V for the gates.
+If a note starts while the previous one is still held, the gate closes for 1 ms so that envelopes start again.
 
 ## Clock, run and reset
 
-With nothing in CLK, Zhamba uses the tempo on PROJECT. With a clock patched, it follows the clock. Set CLOCK IN to match: `4 PPQN` is one pulse for each step.
+- **CLK.** Without a cable, Zhamba uses the tempo on PROJECT. With a clock connected, it follows that. Set CLOCK IN on PROJECT to match your clock. If the clock sends one pulse for each step, choose `4 PPQN`.
+- **RUN** starts and stops the song. When it starts again, it goes on from where it stopped.
+- **RST** goes back to where playback started.
 
-A clock alone doesn't start the song. Press PLAY, or patch RUN. When RUN stops the song and starts it again, it goes on from where it was. RST goes back to where playback started.
+A clock doesn't start the song by itself. Press <kbd>PLAY</kbd> or use RUN.
 
-## Recording notes
+## Recording from a keyboard
 
-1. Patch a pitch and a gate into two of the inputs, for example V/OCT and GATE of MIDI to CV into A and B.
-2. On PROJECT, choose those inputs under RECORD. You can add one for velocity.
-3. Open the phrase and make sure the screen's top line shows the instrument you want.
-4. Press PLAY, then EDIT + PLAY to start recording. EDIT + PLAY again stops it.
+1. Connect V/OCT of Rack's MIDI to CV module to input A, and its GATE to input B.
+2. On PROJECT, check that RECORD has `A` for the pitch and `B` for the gate. If you want velocity too, connect it to another input and choose that one.
+3. Open the phrase you want to record into. The instrument at the top of the display is the one it will record.
+4. Press <kbd>PLAY</kbd>, then <kbd>EDIT</kbd> + <kbd>PLAY</kbd> to start recording.
+5. Play. Press <kbd>EDIT</kbd> + <kbd>PLAY</kbd> again when you're finished.
 
-Each note goes to the nearest step, in the song's scale. If the instrument's GATE is on HOLD, letting go of the key records an `OFF`. One undo takes back the whole recording.
+Zhamba moves every note to the nearest step and to the scale you chose on PROJECT. One undo removes the whole recording.
+
+If the instrument's GATE is on `HOLD`, Zhamba also writes an `OFF` when you let go of a key.
 
 ## Using a game controller
 
-1. Add **MIDI to Gate**, which comes with Rack. Choose Gamepad as its driver and your controller as its device.
-2. Click a cell in its display and press a button on the controller. Do that for all eight keys.
-3. Patch those eight outputs into the inputs above Zhamba's keys.
+1. Add Rack's **MIDI to Gate** module.
+2. In that module, choose Gamepad as the driver and then your controller.
+3. Click a cell in its display and press a button on the controller. Do this for eight buttons.
+4. Connect those eight outputs to the jacks above Zhamba's keys.
 
-A MIDI pad controller works the same way with your usual MIDI driver.
+A MIDI pad controller works the same way, with your usual MIDI driver.
 
-Rack's own computer keyboard driver only sends its piano keys, so you can't use it for Space, Shift or the arrows. Click Zhamba and type instead.
+## Patterns to try
 
-## Things to try
+Each line is one step. The columns are the same as on the PHRASE screen: step, note, velocity, instrument, commands.
 
-**A bass that follows the lead.** With the lead on track 0, write this for the bass on another track. It plays whatever note the lead is on, an octave lower.
+**A bass that follows the lead.** Write a lead on track 0 and put this on another track. The bass plays whatever note the lead is playing, one octave lower.
 
 ```
 0   C-4 64 3   NTE 00   TSP F4
@@ -402,14 +605,14 @@ Rack's own computer keyboard driver only sends its piano keys, so you can't use 
 C   C-4 64 3   NTE 00
 ```
 
-**Hat rolls from a button.** Patch a gate into A. The hats play normally, and roll while the gate is high.
+**Hi-hat rolls from a button.** Connect a button that sends a gate to input A. The hats play normally, and roll while you hold it.
 
 ```
 0   C-4 64 2   RET 03   INP A0
 4   C-4 64 2   RET 03   INP A0
 ```
 
-**An answer in the gaps.** This track only plays while track 0 is silent. Give track 0's instrument a short GATE, such as `04`, because with HOLD it is never silent.
+**A part that fills the gaps.** This plays only while track 0 is silent. The instrument on track 0 needs a short GATE, such as `04`. With `HOLD` it is never silent.
 
 ```
 0   E-4 64 1   IFH 01
@@ -418,30 +621,30 @@ C   C-4 64 3   NTE 00
 6   E-4 64 1   IFH 01
 ```
 
-**Random notes in key.** Choose a scale on PROJECT. Each time this step plays, it is a note of the scale between `C-4` and the fifth above.
+**Random notes that stay in key.** Choose a key and a scale on PROJECT. This step then plays a different note of the scale each time, from C-4 up to G-4.
 
 ```
 0   C-4 64 0   RND 07
 ```
 
-**A voice made of two tracks.** Set X and Y to two melodic tracks. Patch MAX and OR to a third voice, and it plays the higher of the two whenever either one plays.
+## Problems
 
-## When something doesn't work
+**The keys do nothing.** Click Zhamba first. Rack sends the keyboard to the module you clicked last.
 
-**The keys do nothing.** Click Zhamba first. Rack gives the keyboard to whatever you clicked last.
+**The song plays, but there is no sound.** Look at the instrument display on the right. If you see notes moving in a row, they are leaving through the output at the end of that row, so check the cable from there. If you see nothing, check that the steps have a number under INST and that the track isn't muted.
 
-**The song plays but I hear nothing.** Look at the window on the right. If an instrument's row moves, the notes are leaving through the jack at the end of that row, so check the cable and the split. If nothing moves, the steps probably have no number in the INST column, or the track is muted.
+**The new track is silent.** Stop the song and start it again.
 
-**Notes don't stop.** GATE on INST is on HOLD, which is the default. Give it a number of ticks, or put an `OFF` in the pattern.
+**Notes never end.** GATE on the INST screen is on `HOLD`. Give it a number, or write `OFF` in the phrase.
 
-**One track cuts another off.** They're playing the same instrument.
+**One part cuts off another.** They use the same instrument. Give one of them another instrument.
 
-**A step with `IFH` never plays, or always does.** It listens to whether the other track's gate is open. If that instrument's GATE is on HOLD, the gate never closes between notes.
+**It plays a different note from the one I wrote.** Check KEY on PROJECT first. Then check whether something transposes the note: TRANSPOSE on PROJECT or INST, TSP on CHAIN, a `TSP` command, or the instrument's table.
 
-**I hear a different note from the one I wrote.** A scale is set under KEY on PROJECT, or something is transposing: PROJECT, the chain, a `TSP`, the instrument or its table.
+**A step with `IFH` always plays, or never does.** It looks at whether the other track's note is still held. If that instrument's GATE is on `HOLD`, there is no gap between its notes.
 
-**The clock is patched but nothing plays.** Press PLAY or patch RUN. If the song runs too fast or too slow, change CLOCK IN on PROJECT.
+**I connected a clock and nothing plays.** Press <kbd>PLAY</kbd> or use RUN. If the speed is wrong, change CLOCK IN on PROJECT.
 
-**The end of a sound is cut off.** If VEL opens your VCA, check that VEL on INST is on HOLD.
+**The ends of notes are cut off.** This happens if VEL controls your VCA and VEL on the INST screen is on `GATE`. Set it to `HOLD`.
 
-**VEL stays up after the note.** That is HOLD on INST. Change it to GATE if you want it to drop to 0 V.
+**The velocity voltage stays up after a note.** VEL on the INST screen is on `HOLD`. Set it to `GATE`.
