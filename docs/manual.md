@@ -2,7 +2,7 @@
 
 Zhamba is an eight-track sequencer for VCV Rack. It sends pitch, gate, velocity and modulation to other modules and makes no sound itself.
 
-If you are new to trackers, start with [Your first pattern](#your-first-pattern). If you know the M8 or LSDJ, start with [Keys](#keys) and [Commands](#commands).
+[Your first pattern](#your-first-pattern) is an introduction to the module and to trackers. The other sections are reference.
 
 - [The panel](#the-panel)
 - [Your first pattern](#your-first-pattern)
