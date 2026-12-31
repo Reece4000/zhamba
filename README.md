@@ -1,39 +1,41 @@
 # Zhamba
 
-Zhamba is a tracker for VCV Rack 2. You enter notes and commands on eight tracks, and it plays the other modules in your patch. There are 12 instruments, and each has one polyphonic output with pitch, gate, velocity, a mod signal and four CCs.
+An 8-track tracker sequencer for VCV Rack 2.
 
-![Zhamba and Zhamba Split playing a song](docs/zhamba.jpg)
+![Zhamba and Zhamba Split](docs/zhamba.jpg)
 
-If you've used an M8 or LSDJ, you'll know most of it already. A song is made of chains, a chain is made of phrases, and eight keys do everything. The [manual](docs/manual.md) starts with a first pattern and assumes you've never opened a tracker.
+## Zhamba
 
-- A phrase has 16 steps. Each step takes a note, a velocity, an instrument and up to three commands.
-- There are 27 commands, including retrigger, chance, arpeggio, slide, delay and random.
-- Four CV inputs, A to D, can be used inside the pattern. A step can take its note from one, or play only while a gate is high.
-- The X and Y knobs each pick a track or an input. Eight jacks then give you the lower note of the two, the higher one, AND, OR, XOR and so on.
-- Every instrument has three modulators, each an envelope or an LFO, that go to its own outputs.
-- It runs at its own tempo or follows a clock, with inputs for run and reset.
-- You can play the keys from the computer keyboard, with the mouse, or from gates, which is how you connect a game controller.
-- Songs are saved in the patch, and Rack's undo works on every edit.
+- 8 tracks and 12 instruments. Any track can play any instrument.
+- Songs of up to 256 rows, built from 255 chains and 255 phrases of 16 steps.
+- A note, velocity, instrument and three commands on every step.
+- 27 commands, including arpeggio, slide, vibrato, chance, retrigger, delay and random.
+- One polyphonic output per instrument, with V/OCT, gate, velocity, MOD and four CCs.
+- Three modulators per instrument: AHD, ADSR or LFO.
+- 32 tables and 32 grooves.
+- Four CV inputs that commands can read. A step can take its note from an input, or play only while a gate is high.
+- A logic section that compares two tracks or inputs, with outputs for MIN, MAX, DIFF, S&H, AND, OR, XOR and X>Y.
+- Clock, run and reset inputs.
+- Note recording from CV and gate.
+- Control from the computer keyboard, the mouse, or a gate input for each key.
 
-The second module, Zhamba Split, takes one instrument's cable and gives you a jack for each signal in it.
+## Zhamba Split
 
-Zhamba makes no sound itself, so you need an oscillator or a drum module to hear anything. It is free and open source.
+Separate jacks for the eight signals of an instrument output.
 
-## Installing
+## Installation
 
-There is no release yet. For now you have to [build it](docs/building.md). `make install` puts it in Rack's plugins folder, and after a restart both modules are in the browser under Zhamba.
-
-To remove it, open Rack's user folder from the Help menu and delete `Zhamba` from the plugins folder inside.
+Zhamba is not in the VCV Library yet. To install it, [build it from source](docs/building.md).
 
 ## Documentation
 
-- [Manual](docs/manual.md): first pattern, keys, screens, commands, inputs and outputs, and what to check when something doesn't work.
-- [Building](docs/building.md): compiling the plugin, running the tests, and how the panels are made.
+- [Manual](docs/manual.md)
+- [Building, tests and panel artwork](docs/building.md)
 
-Found a bug? [Open an issue](https://github.com/Reece4000/zhamba/issues) with your Rack version, your system and, if you can, the patch.
+## Bug reports
+
+Report bugs under [Issues](https://github.com/Reece4000/zhamba/issues). Include the Rack version, the operating system and, if possible, the patch.
 
 ## Licence
 
-GPL-3.0-or-later. See [LICENSE](LICENSE). The panel lettering is IBM Plex Sans, which has its own licence: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Zhamba isn't made or endorsed by the makers of the M8, LSDJ or VCV Rack.
+GPL-3.0-or-later, see [LICENSE](LICENSE). Third-party material is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
