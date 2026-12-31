@@ -1,6 +1,6 @@
 # Zhamba
 
-An 8-track tracker sequencer for VCV Rack 2.
+An 8-track tracker sequencer for VCV Rack 2, based on LSDJ.
 
 ![Zhamba and Zhamba Split](docs/zhamba.jpg)
 
