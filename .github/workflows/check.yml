@@ -85,12 +85,12 @@ jobs:
       - name: The package is for this system and has everything in it
         run: |
           ls -l dist/*.vcvplugin
-          test -f dist/Reece4000-*-${{ matrix.sdk }}.vcvplugin
+          test -f dist/Lodoseq-*-${{ matrix.sdk }}.vcvplugin
           zstd -dc dist/*.vcvplugin | tar -tf - | sort | tee files.txt
-          for f in plugin.json LICENSE res/Zhamba.jpg res/ZhambaSplit.jpg res/KeysDown.jpg; do grep -qx "Reece4000/$f" files.txt; done
-          grep -Eq '^Reece4000/plugin\.(so|dll|dylib)$' files.txt
+          for f in plugin.json LICENSE res/Zhamba.jpg res/ZhambaSplit.jpg res/KeysDown.jpg; do grep -qx "Lodoseq/$f" files.txt; done
+          grep -Eq '^Lodoseq/plugin\.(so|dll|dylib)$' files.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: Reece4000-${{ matrix.sdk }}
+          name: Lodoseq-${{ matrix.sdk }}
           path: dist/*.vcvplugin
           retention-days: 14
