@@ -25,7 +25,7 @@ Separate jacks for the eight signals of an instrument output.
 
 ## Installation
 
-Zhamba is not in the VCV Library yet. To install it, [build it from source](docs/building.md).
+Add Zhamba and Zhamba Split from the [VCV Library](https://library.vcvrack.com/Lodoseq), or [build them from source](docs/building.md).
 
 ## Documentation
 
