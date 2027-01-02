@@ -155,7 +155,7 @@ public:
 	// The song must stay where it is until the next call. Who has counted its voices already can pass them on.
 	void setSong(const Song* s, const uint8_t* voices = nullptr);
 
-	void play(PlayMode mode, int track, int songRow, int chain, int phrase);
+	void play(PlayMode mode, int track, int songRow, int chain, int at); // at: the phrase, or for a chain the row it begins at
 	void stop(); // keeps the place, for run()
 	void run();  // goes on from there
 	void rewind(); // back to where it was started
@@ -238,7 +238,7 @@ private:
 	Row step;
 	struct Start {
 		PlayMode mode;
-		int track, songRow, chain, phrase;
+		int track, songRow, chain, at;
 	};
 
 	const Song* song;
@@ -296,7 +296,7 @@ private:
 	void resetTracks(const int* rows = nullptr);
 	void take(int track);
 	int takeCues(Walk* walks);
-	void enterChain(Track& t, int chain);
+	void enterChain(Track& t, int chain, int row = 0);
 	void setPhrase(Track& t);
 	void nextPhrase(Track& t, int row);
 	void advance(Track& t);

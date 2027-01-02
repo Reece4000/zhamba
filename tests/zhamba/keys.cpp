@@ -898,8 +898,10 @@ TEST(editor_live_mode) {
 	d.ed.setPlaying(false, PLAY_SONG);
 	d.hold('S', "P"); // or starts the track
 	CHECK_EQ(args(d.sent.back()), (Ints{Message::CUE, 1 << d.ed.track, 3, 0}));
+	d.ed.cursor().row = 5;
 	d.tap("P");
 	CHECK(d.sent.back().type == Message::PLAY && d.sent.back().a == PLAY_CHAIN);
+	CHECK_EQ((int) d.sent.back().e, 5); // from the cursor
 	d.ed.go(SCREEN_SONG);
 	d.hold('S', "L");
 	CHECK(!d.ed.live);

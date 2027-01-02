@@ -38,9 +38,9 @@ constexpr float kInside = 4.f; // the dark margin inside a display
 
 // ---- The displays: A to D, the tempo, the pattern, the instruments, and those of the logic centre: what X is, what Y is, and what comes of them.
 enum { DISPLAY_TEMPO = 4, DISPLAY_PATTERN, DISPLAY_ROWS, DISPLAY_X, DISPLAY_Y, DISPLAY_LOGIC, kDisplays };
-const Rect kDisplay[10] = {{33.f, 16.f, 55.f, 29.f}, {125.f, 16.f, 55.f, 29.f}, {217.f, 16.f, 55.f, 29.f}, {309.f, 16.f, 55.f, 29.f}, {685.f, 16.f, 49.f, 29.f}, {6.f, 51.f, 358.f, 248.f}, {513.f, 51.f, 221.f, 313.f}, {404.f, 16.f, 35.f, 29.f}, {472.f, 16.f, 35.f, 29.f}, {377.f, 116.f, 130.f, 129.f}};
-enum { SX = 10, SY = 20, SW = 720, SH = 340 }; // the picture that covers them all
-const Area kViews[10] = {{27, 0, 47, 21}, {119, 0, 47, 21}, {211, 0, 47, 21}, {303, 0, 47, 21}, {679, 0, 41, 21}, {0, 35, 350, 240}, {507, 35, 213, 305}, {398, 0, 27, 21}, {466, 0, 27, 21}, {371, 100, 122, 121}};
+const Rect kDisplay[10] = {{33.f, 16.f, 55.f, 29.f}, {125.f, 16.f, 55.f, 29.f}, {217.f, 16.f, 55.f, 29.f}, {309.f, 16.f, 55.f, 29.f}, {685.f, 16.f, 89.f, 29.f}, {6.f, 51.f, 358.f, 248.f}, {513.f, 51.f, 221.f, 313.f}, {404.f, 16.f, 35.f, 29.f}, {472.f, 16.f, 35.f, 29.f}, {377.f, 116.f, 130.f, 129.f}};
+enum { SX = 10, SY = 20, SW = 760, SH = 340 }; // the picture that covers them all
+const Area kViews[10] = {{27, 0, 47, 21}, {119, 0, 47, 21}, {211, 0, 47, 21}, {303, 0, 47, 21}, {679, 0, 81, 21}, {0, 35, 350, 240}, {507, 35, 213, 305}, {398, 0, 27, 21}, {466, 0, 27, 21}, {371, 100, 122, 121}};
 
 // ---- Inside the pattern and the instruments' rows.
 enum { BAND = 27, HEAD = 29, STEP = 12, UP = 2, FIRST = 37, LAST = 229, SAYS = 232, END = 346, PLAYS = 13, HOLDS = 20 };

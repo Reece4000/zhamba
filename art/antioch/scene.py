@@ -296,15 +296,15 @@ for x, y in L['LAMPS']:  # on the keys, and they go down with them
 
 # ---- Light: a big soft window above and to the left, a weak one at the right, and a room that metal can mirror.
 
-def lamp(x, y, z, w, h, power, tint):
-    light = bpy.data.lights.new('lamp', 'AREA')
-    light.shape = 'RECTANGLE'
-    light.size, light.size_y = w * U, h * U
+def lamp(x, y, z, wide, power, tint):
+    """A light far away in this direction, as seen from the panel, and how wide it looks in degrees. It reaches every place at the
+    same angle and with the same strength, so that the paint is even and all modules match when they stand side by side."""
+    light = bpy.data.lights.new('lamp', 'SUN')
+    light.angle = math.radians(wide)
     light.energy = power
     light.color = colour(tint)[:3]
     o = bpy.data.objects.new('lamp', light)
-    o.location = at(x, y, z)
-    o.rotation_euler = (at(W / 2, H / 2) - o.location).to_track_quat('-Z', 'Y').to_euler()
+    o.rotation_euler = Vector((x, -y, z)).to_track_quat('Z', 'Y').to_euler()
     things.objects.link(o)
 
 
@@ -331,8 +331,8 @@ def room():
         e.new(where).color = (v, v * .97, v * .94, 1)
 
 
-lamp(W / 2 - 290, H / 2 - 330, 560, 560, 360, 44000, '#FFF4E8')
-lamp(W / 2 + 320, H / 2 + 110, 380, 120, 420, 3800, '#E9EEFF')
+lamp(-290, -330, 560, 34, 2.3, '#FFF4E8')
+lamp(320, 110, 380, 30, .4, '#E9EEFF')
 room()
 
 # ---- The picture.

@@ -1,5 +1,5 @@
 /* Checks the grid. node art/zhamba/check.js [-v]
-   1. Every edge of a display, a bay, the recess, the keys' bed and the z, and every line of jacks, must lie exactly on an edge or a centre line of something in the
+   1. Every edge of a display, a bay, the recess, the keys' bed, and every line of jacks, must lie exactly on an edge or a centre line of something in the
       row above or below it (upright lines) or in the column beside it (level lines). What has no partner is printed.
    2. Two lines in neighbouring rows or columns that are more than 0 and up to 6 pixels apart are printed: nearly level is worse than not level.
       Not meant: two things on the same centre line; and G, the gap, and IN, the margin in a display, between lines that both have their place.
@@ -12,8 +12,10 @@ const fault = (...a) => { bad++; console.log('OFF ', ...a); }, r2 = v => Math.ro
 const ALONE = {
   'clock jack|centre': 'three equal steps in their recess, with the same margin at both ends',
   'recess|right': 'the gap G from the tempo display, whose left edge is a line of the instruments',
-  'jack bay|left': 'the gap G from the instruments; the bay\'s centre line carries the z and the jacks',
-  'jack bay|right': 'the margin G from the panel\'s edge; the same centre line',
+  'jack bay|left': 'the gap G from the instruments; the bay\'s centre line carries the jacks',
+  'jack bay|centre': 'the middle between its two edges, which both have a line',
+  'jack|centre': 'the middle of their bay',
+  'instruments display|right': 'the gap G from the jack bay',
   'splitter jack|centre': 'level lines: eight at equal distances, three to four rows, so that every third is level with a row; upright: it stands in its bay as the outputs stand in theirs',
   'pattern display|bottom': 'the keys\' jacks need the room: more than twice as far from the display as from their keys',
   'input jack|centre': 'at the left edge of its column',
@@ -32,7 +34,7 @@ const NEAR = {
 const X = (name, [x, , w], centre) => ({ name, l: centre === 'only' ? [['centre', x + w / 2]] : [['left', x], ['right', x + w]].concat(centre ? [['centre', x + w / 2]] : []) }), Y = (name, [, y, , h], centre) => ({ name, l: centre === 'only' ? [['centre', y + h / 2]] : [['top', y], ['bottom', y + h]].concat(centre ? [['centre', y + h / 2]] : []) });
 const text = (name, xs, k = 'left') => ({ name, text: true, l: xs.map(x => [k, x]) }), P0 = L.inside(L.PATTERN)[0], O0 = L.inside(L.ROWS)[0], OE = end(L.inside(L.ROWS))[0];
 const out = i => ring(L.OUTX, L.OUTY(i)), rows = [
-  [...many(4, i => X('input with its display', [L.COL(i), 0, L.CW, 0])), ...many(4, i => X('input jack', ring(L.INX(i), L.MID), 'only')), X('recess', L.GROUP), ...many(3, i => X('clock jack', ring(L.CX(i), L.MID), 'only')), X('tempo display', L.TEMPO), text('what the tempo display says', [L.TEMPO[0] + IN]), text('what the tempo display says', [end(L.TEMPO)[0] - IN], 'right'), text('the letters A to D', many(4, i => L.INPUT(i)[0] + IN)), X('z', ring(L.OUTX, L.MID), 'only'), X('splitter display', L.WINDOW, true)],
+  [...many(4, i => X('input with its display', [L.COL(i), 0, L.CW, 0])), ...many(4, i => X('input jack', ring(L.INX(i), L.MID), 'only')), X('recess', L.GROUP), ...many(3, i => X('clock jack', ring(L.CX(i), L.MID), 'only')), X('tempo display', L.TEMPO), text('what the tempo display says', [L.TEMPO[0] + IN]), text('what the tempo display says', [end(L.TEMPO)[0] - IN], 'right'), text('the letters A to D', many(4, i => L.INPUT(i)[0] + IN)), X('splitter display', L.WINDOW, true)],
   [X('pattern display', L.PATTERN), text('the columns of the pattern', L.C.map(c => P0 + c)), X('instruments display', L.ROWS), text('the end of what has been played', [O0 + PAST]), text('the names', [O0 + NAMES]), text('the numbers', [OE], 'right'), X('jack bay', L.BAY, true), X('jack', out(0), 'only'), X('splitter bay', L.BAY2, true), X('splitter jack', ring(L.X2, L.SPY(0)), 'only')],
   [...many(8, i => X('key jack', ring(L.KX(i), L.KJ), 'only')), X('IN', ring(L.X2, L.INY), 'only')],
   [...L.BEDS.map(b => X('key bed', b)), ...many(8, i => X('key', L.KEY(i), 'only'))]];
@@ -40,7 +42,7 @@ const out = i => ring(L.OUTX, L.OUTY(i)), rows = [
 const bar = (name, b) => Y(name, b, true), cols = [
   [bar('input display', L.INPUT(0)), Y('input jack', ring(0, L.MID), 'only'), Y('pattern display', L.PATTERN), Y('key jack', ring(0, L.KJ), 'only'), Y('key bed', L.BEDS[0])],
   [bar('recess', L.GROUP), bar('tempo display', L.TEMPO), Y('clock jack', ring(0, L.MID), 'only'), Y('instruments display', L.ROWS), ...many(NINST, i => ({ name: 'row', l: [['line', L.LINE(i)], ['centre', L.LINE(i) + 1 + (L.ROW - 1) / 2]] }))],
-  [Y('z', ring(0, L.MID), 'only'), Y('jack bay', L.BAY), ...many(NINST, i => Y('jack', out(i), 'only'))],
+  [bar('tempo display', L.TEMPO), Y('jack bay', L.BAY), ...many(NINST, i => Y('jack', out(i), 'only'))],
   [bar('splitter display', L.WINDOW), Y('splitter bay', L.BAY2), ...many(8, i => Y('splitter jack', ring(0, L.SPY(i)), 'only')), Y('IN', ring(0, L.INY), 'only')]];
 
 const used = new Set();
@@ -62,7 +64,7 @@ same('logic to rows', L.ROWS[0] - L1, G); same('rows to jacks', L.BAY[0] - end(L
 // ---- four columns from top to bottom: the input's jack and display, a part of the pattern, two keys
 same('they fill the pattern, left', L.COL(0), L.PATTERN[0]); same('and right', L.COL(3) + L.CW, end(L.PATTERN)[0]); const HEADS = [1, 4, 5, 6];
 for (let i = 0; i < 4; i++) { const c = L.COL(i), b = L.BEDS[i]; if (i > 1) same('equal steps ' + i, c - L.COL(i - 1), L.COL(1) - L.COL(0)); same('the jack starts it ' + i, L.INX(i) - R, c); same('the display ends it ' + i, end(L.INPUT(i))[0], c + L.CW); same('the keys start with it ' + i, b[0], c); same('the keys end with it ' + i, end(b)[0], c + L.CW); same('its letter leads the pattern\'s column ' + i, L.INPUT(i)[0] + IN, P0 + L.C[HEADS[i]]); }
-same('the recess starts with the instruments', L.GROUP[0], L.ROWS[0]); same('the tempo ends with them', end(L.TEMPO)[0], end(L.ROWS)[0]); for (const b of [L.GROUP, L.TEMPO, L.WINDOW]) { same('as high as A', b[1], L.INPUT(0)[1]); same('as high as A', b[3], L.INPUT(0)[3]); } ok('the keys at the foot are as high as the bar, within a pixel', Math.abs(L.BEDS[0][3] - L.INPUT(0)[3]) <= 1);
+same('the recess starts with the instruments', L.GROUP[0], L.ROWS[0]); same('the tempo ends with the jacks', end(L.TEMPO)[0], end(L.BAY)[0]); for (const b of [L.GROUP, L.TEMPO, L.WINDOW]) { same('as high as A', b[1], L.INPUT(0)[1]); same('as high as A', b[3], L.INPUT(0)[3]); } ok('the keys at the foot are as high as the bar, within a pixel', Math.abs(L.BEDS[0][3] - L.INPUT(0)[3]) <= 1);
 // ---- the screws: on the holes of the rails, in strips with nothing else in them
 for (const [x, y] of L.SCREWS) { ok('a screw is beside its hole', (x - L.HP / 2) % L.HP === 0 && (y === L.HP / 2 || y === L.H - L.HP / 2)); ok('a screw is clear of the displays', L.RAIL - L.HP / 2 - 5.4 >= 3); } same('four screws on each panel', L.SCREWS.length, 8);
 // ---- from a jack to what belongs to it: BY, everywhere; and at least twice that to the next
@@ -73,7 +75,7 @@ for (const [s, w, i] of [['CLK', L.WORD.CLK, 0], ['RUN', L.WORD.RUN, 1]]) ok(s +
 same('the groove has the same room on both sides', L.BLENDER.GROOVE[0] - L.M1, L0 - L.BLENDER.GROOVE[0] - L.BLENDER.GROOVE[2]); same('the groove starts with the displays', L.BLENDER.GROOVE[1], L.TOP0); same('and ends with them', end(L.BLENDER.GROOVE)[1], L.FOOT); ok('the groove leaves the panel whole', L.BLENDER.GROOVE[1] >= G && L.H - end(L.BLENDER.GROOVE)[1] >= G);
 for (const [w, b] of [['its display', L.LOGIC], ['its jacks', L.LBAY]]) { same(w + ', left', b[0], L0); same(w + ', right', end(b)[0], L1); } for (let i = 0; i < 2; i++) { const s = L.SOURCE(i), a = L.INPUT(0); same('X and Y are as high as A ' + i, s[1], a[1]); same('X and Y are as high as A ' + i, s[3], a[3]); same('the jack starts its half ' + i, L.SOURCEX(i) - R, L.SIDE(i)); same('the display ends it ' + i, end(s)[0], L.SIDE(i) + L.HALF); same('jack to its display ' + i, s[0] - L.SOURCEX(i) - R, BY); same('the knob stands in the middle of its half ' + i, L.LX(i), L.SIDE(i) + L.HALF / 2); } same('two halves', L.SIDE(0), L0); same('two halves', L.SIDE(1) + L.HALF, L1); same('Y\'s input stands over the gates', L.SOURCEX(1), L.LJ(1)); ok('they read as pairs', L.SOURCEX(1) - R - end(L.SOURCE(0))[0] >= G); same('its jacks end at the foot', end(L.LBAY)[1], L.FOOT); same('its display to its jacks', L.LBAY[1] - end(L.LOGIC)[1], G);
 same('its jacks stand in their bay as the outputs do', L.OUTY(8) - R - L.LBAY[1], L.OUTY(0) - R - L.BAY[1]); same('and from its left edge as the inputs from the panel\'s', L.LJ(0) - R - L0, G); for (let i = 0; i < 8; i++) { const [x, y] = L.LAMP(i >> 2, i % 4); same('a lamp level with its jack ' + i, y, L.OUTY(8 + i % 4)); same('as far from it ' + i, x - L.LJ(i >> 2), L.LAMP(0, 0)[0] - L.LJ(0)); ok('nearer to its own word than to the next jack ' + i, i > 3 || L.LJ(1) - R - x > BY); }
-same('the dials stand in the middle, above and below', L.LY - L.TOP1, L.LOGIC[1] - L.LY); same('left and right', L.LX(0) - L0, L1 - L.LX(1)); ok('they don\'t touch', L.LX(1) - L.LX(0) >= 2 * L.NUM + CAP); for (const [s, x, y] of L.PRINT.filter(p => p[7] !== 'left')) { const d = [0, 1].map(i => Math.hypot(x - L.LX(i), y + CAP / 2 - L.LY)); ok('a number on its dial ' + s, d.some(q => eq(q, L.NUM))); }
+same('the dials stand in the middle, above and below', L.LY - L.TOP1, L.LOGIC[1] - L.LY); same('left and right', L.LX(0) - L0, L1 - L.LX(1)); ok('they don\'t touch', L.LX(1) - L.LX(0) >= 2 * L.NUM + CAP); for (const [s, x, y] of L.PRINT.filter(p => p[7] !== 'left' && p !== L.TITLE)) { const d = [0, 1].map(i => Math.hypot(x - L.LX(i), y + CAP / 2 - L.LY)); ok('a number on its dial ' + s, d.some(q => eq(q, L.NUM))); }
 // ---- keys and their jacks, rows and jacks, the splitter
 same('jacks to their keys', L.BEDS[0][1] - L.KJ - R, BY); ok('and well away from the display', L.KJ - R - end(L.PATTERN)[1] >= 2 * BY); same('the keys\' jacks are level with an output', L.KJ, L.OUTY(10));
 for (let i = 0; i < 8; i++) { const k = L.KEY(i), b = L.BEDS[i >> 1]; same('jack over its key ' + i, L.KX(i), k[0] + k[2] / 2); same('keys, above and below ' + i, k[1] - b[1], end(b)[1] - end(k)[1]); if (i & 1) { same('keys, left and right ' + i, L.KEY(i - 1)[0] - b[0], end(b)[0] - end(k)[0]); same('as wide ' + i, k[2], L.KEY(i - 1)[2]); } }

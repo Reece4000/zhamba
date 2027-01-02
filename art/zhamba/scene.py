@@ -98,22 +98,6 @@ def surface(name, base, rough=.5, metal=0., coat=0., shine=.5, grain=None, print
     return n
 
 
-def gold_leaf(middle):
-    """It follows every unevenness under it, so it mirrors the dark of the room as well as the light."""
-    n = surface('leaf', '#FFCB74', .22, 1.)
-    lean, crown = (-.1, .11), (.045, .055)
-    position = n.geometry()['Position']
-    t = n.vector('MULTIPLY_ADD', position, crown + (0,), (lean[0] - middle.x * crown[0], lean[1] - middle.y * crown[1], 0))
-    for size, much in ((8, .22), (.9, .2)):
-        noise = n.add('TexNoise')
-        noise.inputs['Scale'].default_value = 1.
-        noise.inputs['Detail'].default_value = 1.5
-        n.link(n.vector('MULTIPLY', position, (10 / size, 10 / size, 1)), noise.inputs['Vector'])
-        t = n.vector('ADD', t, n.vector('MULTIPLY', n.vector('SUBTRACT', noise.outputs['Color'], (.5, .5, .5)), (much, much, 0)))
-    n.link(n.vector('NORMALIZE', n.vector('ADD', t, n.geometry()['Normal'])), n.surface.inputs['Normal'])
-    return n
-
-
 PAINT = surface('paint', '#841A30', .46, coat=.08, shine=.3, grain=(38., .2), print_='panel.png')
 WELL = surface('well', '#14060B', .6, shine=.25, grain=(38., .12), print_='panel.png')  # behind the outputs
 PIT = surface('pit', '#12060A', .7)  # under the keys
@@ -257,36 +241,6 @@ def jack(x, y, kind):
     thing('deep', lathe([(4.7, .2), (4.7, .3)], shut=True), HOLE, where)
 
 
-# A serif z with hairlines and one full stroke.
-LETTER = '''M .9 0 L 15.5 0 L 15.5 .8 L 5.7 16.75 L 9.4 16.75 C 12.9 16.75 14.7 15.2 15.5 11.6 L 16.3 11.6 L 15.8 18
-            L .1 18 L .1 17.2 L 9.9 1.25 L 6.4 1.25 C 3.4 1.25 2 2.6 1.3 5.8 L .5 5.8 Z'''
-
-
-def curve(path, n=14):
-    """The points along M, L and C commands."""
-    t, points, i = path.split(), [], 0
-    number = lambda k: (float(t[i + k]), float(t[i + k + 1]))
-    while t[i] != 'Z':
-        if t[i] in 'ML':
-            points.append(number(1))
-            i += 3
-        else:
-            p = [points[-1], number(1), number(3), number(5)]
-            for k in range(1, n + 1):
-                u = k / n
-                weights = ((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3)
-                points.append(tuple(sum(weights[j] * p[j][a] for j in range(4)) for a in (0, 1)))
-            i += 7
-    return points
-
-
-def letter(x, y):
-    points = curve(LETTER)
-    xs, ys = zip(*points)
-    left, top = x - (min(xs) + max(xs)) / 2, y - (min(ys) + max(ys)) / 2
-    thing('z', loft([[(left + a, top + b, z) for a, b in points[::-1]] for z in (-.1, .015)]), gold_leaf(at(x, y)), smooth=0)
-
-
 panel(0, L['W1'])
 panel(L['W1'], W)
 for r in L['BAYS']:
@@ -301,7 +255,6 @@ for i, r in enumerate(L['KEYS']):
     key(*r, CREAM if i < 4 else SALMON)
 for j in L['JACKS']:
     jack(*j)
-letter(*L['Z'])
 
 
 def screw(x, y):
@@ -365,15 +318,15 @@ for k in L['LAMPS']:
 
 # ---- Light: a big soft window above and to the left, a weak one at the right, and a room that metal can mirror.
 
-def lamp(x, y, z, w, h, power, tint):
-    light = bpy.data.lights.new('lamp', 'AREA')
-    light.shape = 'RECTANGLE'
-    light.size, light.size_y = w * U, h * U
+def lamp(x, y, z, wide, power, tint):
+    """A light far away in this direction, as seen from the panel, and how wide it looks in degrees. It reaches every place at the
+    same angle and with the same strength, so that the paint is even and all modules match when they stand side by side."""
+    light = bpy.data.lights.new('lamp', 'SUN')
+    light.angle = math.radians(wide)
     light.energy = power
     light.color = colour(tint)[:3]
     o = bpy.data.objects.new('lamp', light)
-    o.location = at(x, y, z)
-    o.rotation_euler = (at(W / 2, H / 2) - o.location).to_track_quat('-Z', 'Y').to_euler()
+    o.rotation_euler = Vector((x, -y, z)).to_track_quat('Z', 'Y').to_euler()
     things.objects.link(o)
 
 
@@ -400,8 +353,8 @@ def room():
         e.new(where).color = (v, v * .97, v * .94, 1)
 
 
-lamp(-273, -485, 630, 630, 360, 117000, '#FFF4E8')
-lamp(900, 300, 380, 120, 420, 9000, '#E9EEFF')
+lamp(-290, -330, 560, 34, 2.3, '#FFF4E8')
+lamp(320, 110, 380, 30, .4, '#E9EEFF')
 room()
 
 # ---- The picture.

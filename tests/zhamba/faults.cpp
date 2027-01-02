@@ -216,6 +216,21 @@ TEST(fault_record_short_phrase_leaves_a_skip) {
 	r.run(48000 + 6000 * 10);
 	CHECK_EQ(r.at(3), (Times{96000}));
 }
+TEST(fault_chain_always_began_at_its_first_row) {
+	// three phrases with their note on step 0, 1 and 2, and after an empty row a fourth with it on step 3
+	const auto begin = [](int row, long n) {
+		Rig r({"CHAIN 0 0 00 00", "CHAIN 0 1 01 00", "CHAIN 0 2 02 00", "CHAIN 0 4 03 00", "PHRASE 0 0 C-4 64 0", "PHRASE 1 1 C-4 64 1", "PHRASE 2 2 C-4 64 2", "PHRASE 3 3 C-4 64 3"});
+		r.engine.play(PLAY_CHAIN, 0, 0, 0, row);
+		r.run(96000 * n);
+		return std::vector<Times>{r.at(0), r.at(1), r.at(2), r.at(3)};
+	};
+	const long P = 96000, S = P / 16; // a phrase and a step
+	CHECK(begin(0, 4) == (std::vector<Times>{{0, 3 * P}, {P + S}, {2 * P + 2 * S}, {}}));
+	CHECK(begin(1, 4) == (std::vector<Times>{{2 * P}, {S, 3 * P + S}, {P + 2 * S}, {}})); // from there, and then all of it again and again
+	CHECK(begin(2, 3) == (std::vector<Times>{{P}, {2 * P + S}, {2 * S}, {}}));
+	CHECK(begin(4, 2) == (std::vector<Times>{{P}, {}, {}, {3 * S}}));
+	CHECK(begin(3, 1) == (std::vector<Times>{{0}, {}, {}, {}})); // nothing is there
+}
 TEST(fault_disarm_with_a_key_held) {
 	Rig r({});
 	r.before = [&](long t) { r.in.in[1] = t >= 1000 && t < 9000 ? 10.f : 0.f; };

@@ -1368,7 +1368,7 @@ void Editor::play(bool song) {
 	if (song || screen == SCREEN_SONG || screen == SCREEN_PROJECT)
 		message(Message::PLAY, PLAY_SONG, 0, row);
 	else if (screen == SCREEN_CHAIN)
-		message(Message::PLAY, PLAY_CHAIN, track, row, chain);
+		message(Message::PLAY, PLAY_CHAIN, track, row, chain, cursor().row); // from the phrase at the cursor
 	else
 		message(Message::PLAY, PLAY_PHRASE, track, row, chain, phrase);
 }

@@ -295,7 +295,7 @@ To copy an instrument's settings, press <kbd>SHIFT</kbd> + <kbd>OPTION</kbd> on 
 
 | To do this | Press |
 | --- | --- |
-| Start or stop what is on the screen: the song, the chain or the phrase | <kbd>PLAY</kbd> |
+| Start or stop what is on the screen: the song or the chain from the row the cursor is on, or the phrase | <kbd>PLAY</kbd> |
 | Play the song from the row the cursor is on in SONG | <kbd>SHIFT</kbd> + <kbd>PLAY</kbd> |
 | Mute this track while you hold the keys | <kbd>OPTION</kbd> + <kbd>SHIFT</kbd> |
 | Mute this track and leave it muted | <kbd>OPTION</kbd> + <kbd>SHIFT</kbd>, then release <kbd>OPTION</kbd> first |

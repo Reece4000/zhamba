@@ -341,9 +341,9 @@ void Engine::resetTracks(const int* rows) {
 		if (start.mode == PLAY_SONG)
 			beginChain(t, start.songRow);
 		else if (start.mode == PLAY_CHAIN)
-			enterChain(t, start.chain);
+			enterChain(t, start.chain, start.at);
 		else
-			t.phrase = start.phrase;
+			t.phrase = start.at;
 	}
 	songTicks = 0;
 	leader = -1;
@@ -362,13 +362,13 @@ void Engine::resetTracks(const int* rows) {
 	}
 }
 
-void Engine::play(PlayMode m, int track, int songRow, int chain, int phraseNo) {
+void Engine::play(PlayMode m, int track, int songRow, int chain, int at) {
 	stop();
 	start.mode = mode = m;
 	start.track = clamp<int>(track, 0, kTracks - 1);
 	start.songRow = clamp<int>(songRow, 0, kSongRows - 1);
 	start.chain = clamp<int>(chain, 0, kChains - 1);
-	start.phrase = clamp<int>(phraseNo, 0, kPhrases - 1);
+	start.at = clamp<int>(at, 0, (m == PLAY_CHAIN ? kSteps : kPhrases) - 1);
 	loadDefaults();
 	resetTracks();
 	run();
@@ -604,9 +604,9 @@ void Engine::transport() {
 
 // ---- The song.
 
-void Engine::enterChain(Track& t, int chain) {
+void Engine::enterChain(Track& t, int chain, int row) {
 	t.chain = chain;
-	t.chainRow = 0;
+	t.chainRow = row && b()[Song::chain(chain, row)] != kNone ? row : 0; // an empty row has nothing to begin with
 	setPhrase(t);
 }
 
