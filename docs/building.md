@@ -1,4 +1,4 @@
-# Building Zhamba
+# Building the plugin
 
 Requirements: the [Rack 2 SDK](https://vcvrack.com/downloads), and the compiler and tools listed in VCV's [plugin development tutorial](https://vcvrack.com/manual/PluginDevelopmentTutorial).
 
@@ -15,28 +15,33 @@ The plugin compiles for Windows, Linux, and Macs with Intel and Apple processors
 
 ## Tests
 
-The sequencer, the editor and the screen drawing are plain C++11 without Rack's headers. Their tests need only a compiler:
+The sequencer, the editor, the sampler and the screen drawing are plain C++11 without Rack's headers. Their tests need only a compiler:
 
 ```
 make -C tests
-make -C tests ONLY=clock
+make -C tests/zhamba
+make -C tests/antioch ONLY=loop
 make -C tests SAN=address,undefined
 make -C tests SAN=thread
 ```
 
-`ONLY` runs the tests with that word in their name. `SAN` builds them with sanitizers.
+The first line tests all modules, and the second only Zhamba. `ONLY` runs the tests with that word in their name. `SAN` builds them with sanitizers.
 
 The GitHub workflow runs the tests and builds the plugin for all four systems. It is started by hand from the Actions page.
 
 ## The panels
 
-The panel pictures are rendered in Blender from `art/scene.py`. All positions come from `art/layout.js`: jacks, keys, knobs, displays, and the text on the displays.
+The panels' pictures are rendered in Blender. Each module has a folder for it, `art/zhamba` and `art/antioch`, with the same files:
 
-`art/panel.py` generates the lettering, the renders, the pictures in `res/` and the headers in `src/ui/`. It takes about two minutes and requires Node, Chrome, Blender 5 and Python with Pillow:
+- `layout.js` has all positions: jacks, keys, knobs, displays, and the text on the displays.
+- `scene.py` models the panel and renders it.
+- `panel.py` generates the lettering, the renders, the pictures in `res` and the headers in the module's `ui` folder.
+
+`panel.py` takes about two minutes and requires Node, Chrome, Blender 5 and Python with Pillow:
 
 ```
-python3 art/panel.py
-python3 art/panel.py --draft
+python3 art/zhamba/panel.py
+python3 art/zhamba/panel.py --draft
 ```
 
 `--draft` renders a rough version into `build/art` and changes nothing else.

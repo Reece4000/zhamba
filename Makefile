@@ -2,7 +2,7 @@
 RACK_DIR ?= ../Rack-SDK
 
 FLAGS += -Wall -Wextra -Wno-unused-parameter
-SOURCES += $(wildcard src/*.cpp) $(wildcard src/ui/*.cpp) $(wildcard src/engine/*.cpp)
-DISTRIBUTABLES += res LICENSE
+SOURCES += $(wildcard src/*.cpp src/*/*.cpp src/*/engine/*.cpp src/*/ui/*.cpp)
+DISTRIBUTABLES += res LICENSE THIRD_PARTY_NOTICES.md
 
 include $(RACK_DIR)/plugin.mk

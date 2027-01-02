@@ -88,7 +88,7 @@ jobs:
           test -f dist/Lodoseq-*-${{ matrix.sdk }}.vcvplugin
           zstd -dc dist/*.vcvplugin > package.tar
           tar -tf package.tar | sort | tee files.txt
-          for f in plugin.json LICENSE res/Zhamba.jpg res/ZhambaSplit.jpg res/KeysDown.jpg; do grep -qx "Lodoseq/$f" files.txt; done
+          for f in plugin.json LICENSE THIRD_PARTY_NOTICES.md res/Zhamba.jpg res/ZhambaSplit.jpg res/ZhambaKeysDown.jpg res/Antioch.jpg res/AntiochKeysDown.jpg; do grep -qx "Lodoseq/$f" files.txt; done
           grep -Eq '^Lodoseq/plugin\.(so|dll|dylib)$' files.txt
       - uses: actions/upload-artifact@v7
         with:

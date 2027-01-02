@@ -7,6 +7,7 @@ void init(Plugin* p) {
 	pluginInstance = p;
 	p->addModel(modelZhamba);
 	p->addModel(modelZhambaSplit);
+	p->addModel(modelAntioch);
 }
 
 // Rack keeps these with its own settings, for all patches.
