@@ -271,8 +271,8 @@ int Engine::scaled(int cmd, int w, float a) const {
 		case CMD_ARP:
 		case CMD_OFS:
 		case CMD_RND: return of(x) << 4 | of(y);
+		case CMD_RET: return y ? x << 4 | of(y) : of(x) << 4; // the ticks, whichever digit they are in
 		case CMD_CHD:
-		case CMD_RET:
 		case CMD_VIB: return x << 4 | of(y);
 		case CMD_HOP:
 			if (w == 255)
@@ -1302,10 +1302,20 @@ void Engine::strikeAgain(const bool* waits) {
 		if (v.due && (v.owner < 0 || !waits[v.owner])) {
 			v.due = false;
 			fire(v);
+			if (v.retOnce && !v.retEvery && v.live[2].source < 0) // that was the one
+				v.rolls = false;
 		}
 }
 
-static int retVel(int x) { return x < 8 ? -x * 8 : (x - 8) * 8; } // what each strike of a RET adds to the velocity
+// What a RET says: every y ticks, each strike adding to the velocity by x. With y at 0, once after x ticks, as on the M8.
+struct Ret {
+	bool once;
+	int ticks, vel;
+	Ret(int value, int written) : once(!(written & 15)), ticks(once ? value >> 4 : value & 15) {
+		const int x = value >> 4;
+		vel = once ? 0 : x < 8 ? -x * 8 : (x - 8) * 8;
+	}
+};
 
 void Engine::exec(Voice& v, int cmd, int value, bool own, const Listen& live) {
 	const int x = value >> 4, y = value & 15, i = index(v);
@@ -1334,19 +1344,23 @@ void Engine::exec(Voice& v, int cmd, int value, bool own, const Listen& live) {
 			v.vibDepth = y;
 			v.live[1] = live;
 			break;
-		case CMD_RET:
+		case CMD_RET: {
 			if (!v.sounds()) // there is nothing to strike again
 				break;
-			if (!y && live.source < 0) {
+			const int written = live.source < 0 ? value : live.written;
+			if (!written) {
 				stopRoll(v);
 				break;
 			}
+			const Ret ret(value, written);
 			v.rolls = true;
-			v.retEvery = y;
+			v.retOnce = ret.once;
+			v.retEvery = ret.ticks;
 			v.retCount = 0;
-			v.retVel = retVel(x);
+			v.retVel = ret.vel;
 			v.live[2] = live;
 			break;
+		}
 		case CMD_KIL:
 			if (value)
 				v.kill = value;
@@ -1371,8 +1385,10 @@ void Engine::follow(Voice& v) {
 			v.arpX = value >> 4;
 			v.arpY = value & 15;
 		}
+		else if (k == 1)
+			v.vibDepth = value & 15;
 		else
-			(k == 1 ? v.vibDepth : v.retEvery) = value & 15;
+			v.retEvery = Ret(value, v.live[k].written).ticks;
 	}
 }
 
@@ -1456,11 +1472,13 @@ int Engine::tableRow(Voice& v) {
 						break; // it runs already
 					exec(v, r.cmd[j], value, true, r.live[j]);
 					break;
-				case CMD_RET:
-					if (r.live[j].source < 0 && v.live[2].source < 0 && v.rolls && y == v.retEvery && retVel(value >> 4) == v.retVel)
+				case CMD_RET: {
+					const Ret ret(value, value);
+					if (r.live[j].source < 0 && v.live[2].source < 0 && v.rolls && ret.once == v.retOnce && ret.ticks == v.retEvery && ret.vel == v.retVel)
 						break;
 					exec(v, r.cmd[j], value, true, r.live[j]);
 					break;
+				}
 				case CMD_KIL:
 					if (!v.kill || value < v.kill) // the sooner end stands
 						exec(v, r.cmd[j], value, true, r.live[j]);
@@ -1501,6 +1519,10 @@ void Engine::tick() {
 			gateOff(v);
 		if (v.retEvery && v.sounds() && ++v.retCount >= v.retEvery) {
 			v.retCount = 0;
+			if (v.retOnce) {
+				v.retEvery = 0;
+				v.live[2] = Listen();
+			}
 			v.velWas = v.vel;
 			const int vel = std::min(127, v.vel + v.retVel);
 			if (vel > 0) {

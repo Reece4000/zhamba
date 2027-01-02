@@ -134,6 +134,7 @@ private:
 	void instruments();
 	std::string nameOf(int i) const;
 	bool isMutedInstrument(int i) const;
+	int laneColumns() const;
 	const LaneRow* laneAt(int x) const;
 	Colour colourOf(int source, int inst) const;
 	void source(int i);

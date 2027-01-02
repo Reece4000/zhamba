@@ -345,6 +345,31 @@ TEST(editor_clones) {
 	CHECK_EQ(d.step(n, 0), d.step(0, 0));
 }
 
+TEST(editor_changes_the_ticks_of_RET_by_small_steps_and_its_velocity_by_large_ones) { // as on the M8, whose RET is xy too
+	Desk d;
+	const int step = Song::step(0, 0), next = Song::step(0, 1);
+	for (int off : {step, next}) {
+		d.doc.set(off, 48);
+		d.doc.set(off + 3, CMD_RET);
+		d.doc.set(off + 4, 0x03);
+	}
+	d.doc.finish();
+	d.at(0, 4).hold('E', "R");
+	CHECK_EQ(d.get(step + 4), 0x04);
+	CHECK_EQ(d.ed.info(), std::string("Retrigger every 4 ticks"));
+	d.hold('E', "UU");
+	CHECK_EQ(d.get(step + 4), 0x24);
+	CHECK_EQ(d.ed.info(), std::string("Retrigger every 4 ticks, velocity -16"));
+	d.hold('E', "LLLL");
+	CHECK_EQ(d.get(step + 4), 0x20);
+	CHECK_EQ(d.ed.info(), std::string("Retrigger once, after 2 ticks"));
+	d.hold('E', "DD");
+	CHECK_EQ(d.ed.info(), std::string("Retrigger off"));
+	d.hold('E', "RRR").down('S').tap("O").up('S').tap("D").hold('E', "RU"); // and the same for a selection
+	CHECK_EQ(d.get(step + 4), 0x14);
+	CHECK_EQ(d.get(next + 4), 0x14);
+}
+
 TEST(editor_takes_large_steps_through_the_instruments) {
 	Desk d;
 	const int step = Song::step(0, 0);

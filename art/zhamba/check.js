@@ -11,7 +11,8 @@ const fault = (...a) => { bad++; console.log('OFF ', ...a); }, r2 = v => Math.ro
 // ---- the reasons
 const ALONE = {
   'clock jack|centre': 'three equal steps in their recess, with the same margin at both ends',
-  'recess|right': 'the gap G from the tempo display, whose left edge is a line of the instruments',
+  'recess|right': 'the gap G from the tempo display',
+  'tempo display|left': 'the margin IN before what it says, which starts with the instruments\' numbers',
   'jack bay|left': 'the gap G from the instruments; the bay\'s centre line carries the jacks',
   'jack bay|centre': 'the middle between its two edges, which both have a line',
   'jack|centre': 'the middle of their bay',
@@ -35,7 +36,7 @@ const X = (name, [x, , w], centre) => ({ name, l: centre === 'only' ? [['centre'
 const text = (name, xs, k = 'left') => ({ name, text: true, l: xs.map(x => [k, x]) }), P0 = L.inside(L.PATTERN)[0], O0 = L.inside(L.ROWS)[0], OE = end(L.inside(L.ROWS))[0];
 const out = i => ring(L.OUTX, L.OUTY(i)), rows = [
   [...many(4, i => X('input with its display', [L.COL(i), 0, L.CW, 0])), ...many(4, i => X('input jack', ring(L.INX(i), L.MID), 'only')), X('recess', L.GROUP), ...many(3, i => X('clock jack', ring(L.CX(i), L.MID), 'only')), X('tempo display', L.TEMPO), text('what the tempo display says', [L.TEMPO[0] + IN]), text('what the tempo display says', [end(L.TEMPO)[0] - IN], 'right'), text('the letters A to D', many(4, i => L.INPUT(i)[0] + IN)), X('splitter display', L.WINDOW, true)],
-  [X('pattern display', L.PATTERN), text('the columns of the pattern', L.C.map(c => P0 + c)), X('instruments display', L.ROWS), text('the end of what has been played', [O0 + PAST]), text('the names', [O0 + NAMES]), text('the numbers', [OE], 'right'), X('jack bay', L.BAY, true), X('jack', out(0), 'only'), X('splitter bay', L.BAY2, true), X('splitter jack', ring(L.X2, L.SPY(0)), 'only')],
+  [X('pattern display', L.PATTERN), text('the columns of the pattern', L.C.map(c => P0 + c)), X('instruments display', L.ROWS), text('the end of what has been played', [O0 + PAST]), text('the names', [O0 + NAMES]), text('the numbers', [OE], 'right'), text('the numbers', [OE - L.NUMBER]), X('jack bay', L.BAY, true), X('jack', out(0), 'only'), X('splitter bay', L.BAY2, true), X('splitter jack', ring(L.X2, L.SPY(0)), 'only')],
   [...many(8, i => X('key jack', ring(L.KX(i), L.KJ), 'only')), X('IN', ring(L.X2, L.INY), 'only')],
   [...L.BEDS.map(b => X('key bed', b)), ...many(8, i => X('key', L.KEY(i), 'only'))]];
 // ---- level lines. columns from left to right
@@ -59,7 +60,7 @@ walk(rows, i => [[1, 3], [0, 2, 3], [1, 3], [2, 1, 0]][i], 'upright'); walk(cols
 for (const k of [...Object.keys(ALONE), ...Object.keys(NEAR)]) { n++; if (!used.has(k)) fault('a reason that nothing needs:', k); }
 
 // ---- gaps
-same('left margin', L.PATTERN[0], G); same('right margin', L.W1 - end(L.BAY)[0], G); same('head', L.TOP0, L.RAIL); for (const [w, b] of [['pattern', L.PATTERN], ['rows', L.ROWS], ['jacks', L.BAY], ['splitter', L.BAY2]]) same('starts on the line, ' + w, b[1], L.MAIN0); for (const [w, b] of [['keys', L.BEDS[0]], ['rows', L.ROWS], ['jacks', L.BAY]]) same('foot, ' + w, L.H - end(b)[1], L.RAIL);
+same('left margin', L.PATTERN[0], G); same('right margin', L.W1 - end(L.BAY)[0], G); same('the two halves are as wide', L.M1 - L.M0, L.B1 - L0); same('the groove is the middle', L.BLENDER.GROOVE[0] + L.GROOVE / 2, L.W1 / 2); same('and the name stands over it', L.TITLE[1], L.W1 / 2); same('head', L.TOP0, L.RAIL); for (const [w, b] of [['pattern', L.PATTERN], ['rows', L.ROWS], ['jacks', L.BAY], ['splitter', L.BAY2]]) same('starts on the line, ' + w, b[1], L.MAIN0); for (const [w, b] of [['keys', L.BEDS[0]], ['rows', L.ROWS], ['jacks', L.BAY]]) same('foot, ' + w, L.H - end(b)[1], L.RAIL);
 same('logic to rows', L.ROWS[0] - L1, G); same('rows to jacks', L.BAY[0] - end(L.ROWS)[0], G); same('recess to tempo', L.TEMPO[0] - end(L.GROUP)[0], G); same('bar to displays', L.MAIN0 - L.TOP1, G); same('the splitter\'s margins', L.S0 - L.W1, L.W1 + L.W2 - L.S1);
 // ---- four columns from top to bottom: the input's jack and display, a part of the pattern, two keys
 same('they fill the pattern, left', L.COL(0), L.PATTERN[0]); same('and right', L.COL(3) + L.CW, end(L.PATTERN)[0]); const HEADS = [1, 4, 5, 6];

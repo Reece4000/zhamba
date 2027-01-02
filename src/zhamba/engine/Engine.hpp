@@ -125,6 +125,7 @@ public:
 		int gateLen, gateLeft; // the instrument's GATE in ticks, or 0, and what is left of it
 		int kill;              // ticks until KIL ends the note, or 0
 		bool rolls;            // RET strikes the note again and again. The gate may close in between
+		bool retOnce;          // or only once, RET x0
 		int retEvery, retCount, retVel;
 		bool due;              // it is struck again in this tick, if no new note comes first
 		int velWas;            // before that

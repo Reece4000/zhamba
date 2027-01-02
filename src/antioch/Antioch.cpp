@@ -24,6 +24,11 @@ struct TimeQuantity : engine::ParamQuantity {
 	}
 	std::string getUnit() override { return " ms"; }
 };
+// Three keys share it. The one under the pointer says what it does, and not what is chosen: that is what its lamp is for.
+struct DirectionQuantity : engine::SwitchQuantity {
+	int pointed = -1;
+	std::string getString() override { return pointed < 0 ? SwitchQuantity::getString() : labels[pointed]; }
+};
 struct SlicesQuantity : engine::ParamQuantity {
 	std::string getDisplayValueString() override { return getValue() < 1.5f ? "Auto" : ParamQuantity::getDisplayValueString(); }
 	void setDisplayValueString(std::string s) override {
@@ -82,7 +87,7 @@ struct AntiochModule : engine::Module {
 		control(PAN, "Pan", "%", 0.f, 100.f);
 		configButton(PLAY, "Play");
 		configSwitch(LOOP, 0.f, 1.f, 0.f, "Loop", {"Off", "On"});
-		configSwitch(DIRECTION, 0.f, 2.f, 0.f, "Direction", {"Forward", "Reverse", "Ping-pong"});
+		configSwitch<DirectionQuantity>(DIRECTION, 0.f, 2.f, 0.f, "Direction", {"Forward", "Reverse", "Ping-pong"});
 		configSwitch(SLICING, 0.f, 1.f, 0.f, "Slice", {"Off", "On"});
 		configSwitch(ONE_SHOT, 0.f, 1.f, 0.f, "One-shot", {"Off", "On"});
 		configSwitch(LEGATO, 0.f, 1.f, 0.f, "Legato", {"Off", "On"});
@@ -433,6 +438,18 @@ struct Key : app::Switch {
 	bool down = false;
 	void draw(const DrawArgs& args) override;
 	void drawLayer(const DrawArgs& args, int layer) override;
+	void point(int at) {
+		if (DirectionQuantity* q = dynamic_cast<DirectionQuantity*>(getParamQuantity()))
+			q->pointed = at;
+	}
+	void onEnter(const EnterEvent& e) override {
+		point(value);
+		Switch::onEnter(e);
+	}
+	void onLeave(const LeaveEvent& e) override {
+		point(-1);
+		Switch::onLeave(e);
+	}
 	void onDragStart(const DragStartEvent& e) override {
 		down = e.button == GLFW_MOUSE_BUTTON_LEFT;
 		if (value < 0)

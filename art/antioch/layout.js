@@ -23,12 +23,13 @@
   const LAMPY = BED0 + 8.6, KEYWORD = BED0 + 15.2, SCREWS = [[1.5 * HP, HP / 2], [W - 1.5 * HP, HP / 2], [1.5 * HP, H - HP / 2], [W - 1.5 * HP, H - HP / 2]]; // on the holes of the rails
   // ---- what is printed: the word, where, the top and the height of its capitals, its weight, width and spacing. The displays name the rest
   const PRINT = [['ANTIOCH', W / 2, HP / 2 - 2.7, 5.4, 600, 88, .32]].concat(OUTPUTS.map((s, i) => [s, OUTX[i] + R + BY, MID(5) - CAP / 2, CAP, 600, 80, .02, 'left']));
+  const SALMON = ['>', '<', '<>', '1-SHOT', 'LEGATO']; // keys that belong together have one colour, and the next ones the other
   const ONKEYS = KEYS.map((s, i) => [s, KEYX(i), i < PLAIN ? BED0 + 2 + KH / 2 - 4.7 / 2 - .4 : KEYWORD, 4.7, 600, 88, .05]).filter(k => !/[<>]/.test(k[0]));
   const arrow = (x, d) => [[x + 3.2 * d, KEYWORD + 2.5], [x - 2.2 * d, KEYWORD - .8], [x - 2.2 * d, KEYWORD + 5.8]];
   const SIGNS = [arrow(KEYX(2), 1), arrow(KEYX(3), -1), arrow(KEYX(4) - 3.6, -1), arrow(KEYX(4) + 3.6, 1)];
   const DISPLAYS = [WAVE, ...ENTRY.map(e => e.display), ...PLACES.map(p => p.display)], JACKS = [...ENTRY.map(e => [...e.jack, 'in']), ...PLACES.map(p => [...p.jack, 'in']), ...EXIT.map(p => [...p, 'out'])];
 
   const o = { HP, H, W, G, RAIL, IN, R, BY, CAP, KNOB, RING, OPEN, LIGHTS, CONTROLS, COLUMNS, INPUTS, OUTPUTS, KEYS, M0, M1, CW, CG, COLUMN, HALF, LINE, PITCH, ROW, MID, TOP0, TOP1, BED0, FOOT, WAVE, BED, BAY, inside, PLACES, ENTRY, EXIT, N, KEY, KEYX, PLAIN, LAMPY, SCREWS, DISPLAYS, JACKS, PRINT, ONKEYS, SIGNS };
-  o.BLENDER = { W, H, DISPLAYS, BAYS: [BAY], BEDS: [BED], KEYS: many(N, i => KEY(i).concat(i < PLAIN ? 0 : 1)), JACKS, SCREWS, KNOBS: PLACES.map(p => p.dial), KNOB, RING, OPEN, LIGHTS, LAMPS: many(N - PLAIN, i => [KEYX(i + PLAIN), LAMPY]) };
+  o.BLENDER = { W, H, DISPLAYS, BAYS: [BAY], BEDS: [BED], KEYS: many(N, i => KEY(i).concat(SALMON.includes(KEYS[i]) ? 1 : 0)), JACKS, SCREWS, KNOBS: PLACES.map(p => p.dial), KNOB, RING, OPEN, LIGHTS, LAMPS: many(N - PLAIN, i => [KEYX(i + PLAIN), LAMPY]) };
   if (typeof module !== 'undefined') module.exports = o; else root.LAYOUT = o;
 })(typeof window !== 'undefined' ? window : globalThis);

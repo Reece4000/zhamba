@@ -197,6 +197,38 @@ TEST(command_RET_stops_when_it_has_faded_out) {
 	CHECK_EQ(up.at(), (Times{0, 3000, 6000, 9000}));
 	CHECK_NEAR(up.hits[3].vel, 10., 1e-4);
 }
+TEST(command_RET_with_y_at_0_strikes_once) { // as on the M8: x is then the ticks to wait
+	Rig r = play("C-4 64 0 RET 30", 0.f, 3);
+	CHECK_EQ(r.at(), (Times{0, 3000}));
+	CHECK_NEAR(r.hits[1].vel, 100 / 12.7, 1e-4); // as loud as the note
+	CHECK_NEAR(r.out(CH_GATE), 10., 0.); // a note without a gate's end goes on
+	CHECK_EQ(play("C-4 64 0 RET 90", 0.f, 3).at(), (Times{0, 9000}));
+	CHECK_EQ(play("C-4 64 0 RET 00", 0.f, 3).at(), (Times{0}));
+	Rig gaps({"INST 0 \"\" 00 01", "PHRASE 0 0 C-4 64 0 RET 30"}); // the gate has closed by then, and the second note has its own length
+	gaps.phrase().run(6000 * 3);
+	CHECK_EQ(gaps.at(), (Times{0, 3000}));
+	CHECK_EQ(gaps.falls[0], (Times{1000, 4000}));
+	Rig after({"INST 0 \"\" 00 02", "PHRASE 0 0 C-4 64 0 RET 30", "PHRASE 0 1 --- -- -- RET 03"}); // the note is over, so there is nothing to strike again
+	after.phrase().run(6000 * 3);
+	CHECK_EQ(after.at(), (Times{0, 3000}));
+	Rig next({"INST 0 \"\" 00 02", "PHRASE 0 0 C-4 64 0 RET 60", "PHRASE 0 1 C-4 64 1"}); // the track's next note comes first, also in the same tick
+	next.phrase().run(6000 * 3);
+	CHECK_EQ(next.at(0), (Times{0}));
+	CHECK_EQ(next.at(1), (Times{6000}));
+	Rig off({"PHRASE 0 0 C-4 64 0 RET 60", "PHRASE 0 1 OFF"});
+	off.phrase().run(6000 * 3);
+	CHECK_EQ(off.at(), (Times{0}));
+	CHECK_NEAR(off.out(CH_GATE), 0., 0.);
+	for (const char* gate : {"00", "01"}) { // one more after the strike of this tick, and that ends the others
+		Rig every({std::string("INST 0 \"\" 00 ") + gate, "PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 0 1 --- -- -- RET 20"});
+		every.phrase().run(6000 * 3);
+		CHECK_EQ(every.at(), (Times{0, 3000, 6000, 8000}));
+	}
+	CHECK_EQ(play("C-4 64 0 RET 60 INP A0", 10.f).at(), (Times{0, 6000})); // an input sets the ticks
+	CHECK_EQ(play("C-4 64 0 RET 60 INP A0", 5.f).at(), (Times{0, 3000}));
+	CHECK_EQ(play("C-4 64 0 RET 60 INP A0", 0.f).at(), (Times{0}));
+	CHECK_EQ(play("C-4 64 0 RET 23 INP A0", 0.f).at(), (Times{0})); // that isn't one strike after 2 ticks
+}
 TEST(command_RET_ends_with_the_tracks_next_note) {
 	const std::vector<std::string> song = {"INST 0 \"\" 00 02", "INST 1 \"\" 00 02", "SONG 0 00 01", "CHAIN 0 0 00 00", "CHAIN 1 0 01 00", "PHRASE 0 0 C-4 64 0 RET 03", "PHRASE 0 1 C-4 64 1", "PHRASE 1 1 C-4 64 2"};
 	Rig r(song);

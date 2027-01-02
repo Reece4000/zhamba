@@ -518,7 +518,7 @@ The first digit is the inversion. `CHD 07` is the root position, and `CHD 17`, `
 | `CHA xx` | Chance of playing the note and the commands to the left. `00` is never, `FF` is always | `CHA 80` plays half the time |
 | `DEL xx` | Plays the step `xx` ticks late. If another note comes first, the late one is dropped | `DEL 03` is half a step late |
 | `KIL xx` | Ends the note after `xx` ticks | `KIL 03` ends it after half a step |
-| `RET xy` | Retrigger. Plays the note again every `y` ticks until the next note. `x` changes the velocity each time: 1 to 7 makes it quieter, 9 to F makes it louder | `RET 03` plays twice in each step. `RET 23` does the same and fades out |
+| `RET xy` | Retrigger. Plays the note again every `y` ticks until the next note. `x` changes the velocity each time: 1 to 7 makes it quieter, 9 to F makes it louder. With `y` at 0, the note is played once more, after `x` ticks. `RET 00` ends it | `RET 03` plays twice in each step. `RET 23` does the same and fades out. `RET 30` plays one more note, after half a step |
 | `REP xx` | Repeats the last command of this column on this step and every step after it, adding `xx` each time. `REP 00` ends it | `CC1 10`, then `REP 08` on the next step, gives `CC1 18`, `CC1 20`, `CC1 28` |
 | `RND xy` | Random. Adds up to `x` to the first digit and up to `y` to the second digit of the command on its left. In the first CMD column it raises the note, by up to `x` octaves and `y` semitones | `RND 07` in the first column raises the note by 0 to 7 semitones |
 | `INS xx` | Plays this step on another instrument. The next steps stay on it until one names an instrument | `INS 03` plays it on instrument 3 |

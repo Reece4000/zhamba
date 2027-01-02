@@ -1517,7 +1517,7 @@ std::string Editor::describe(int cmd, int v) const {
 		case CMD_NTE: return "Note from " + sourceName(x) + (y ? ", over " + counted(y, "octave") : isInput(x) ? ", V/OCT" : "");
 		case CMD_OFS: return x && y ? format("Notes +%d and +%d", x, y) : v ? format("Note +%d", x + y) : "No other notes";
 		case CMD_REP: return v ? format("Repeat, adding %02X each step", v) : "Repeat off";
-		case CMD_RET: return y ? "Retrigger every " + counted(y, "tick") + (x && x != 8 ? format(", velocity %+d", x < 8 ? -x * 8 : (x - 8) * 8) : "") : "Retrigger off";
+		case CMD_RET: return y ? "Retrigger every " + counted(y, "tick") + (x && x != 8 ? format(", velocity %+d", x < 8 ? -x * 8 : (x - 8) * 8) : "") : x ? "Retrigger once, after " + counted(x, "tick") : "Retrigger off";
 		case CMD_REV: return "Play backwards " + sourceIs(x, y, "while", "unless");
 		case CMD_RND: return format("Random, up to +%X and +%X", x, y);
 		case CMD_SLD: return "Slide over " + counted(v, "tick");

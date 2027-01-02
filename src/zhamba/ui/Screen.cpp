@@ -245,12 +245,15 @@ void Screen::lane(const LaneRow& l) {
 	lanes[laneCount % kLanes] = l;
 	laneCount++;
 	if (laneCount >= kLanes * 1000) // it only has to go on counting beats and places in the ring
-		laneCount -= kLanes * 900;
+		laneCount -= kLanes * 880; // whole beats, and whole columns of laneAt
 }
 
-const LaneRow* Screen::laneAt(int x) const { // twelve rows a step; the sixteen steps shown are a phrase's length
-	const int back = (PAST - 1 - x) * 12 / 11;
-	return back < std::min<int>(laneCount, kLanes) ? &lanes[(laneCount - 1 - back) % kLanes] : nullptr;
+// Twelve rows a step, and eight columns for eleven rows, so that a phrase's sixteen steps are shown. A column always shows the same
+// row while it moves to the left: a note keeps its length on the way.
+int Screen::laneColumns() const { return (laneCount - 1) * 8 / 11; }
+const LaneRow* Screen::laneAt(int x) const {
+	const int column = laneColumns() - (PAST - 1 - x), row = column * 11 / 8;
+	return laneCount && column >= 0 && laneCount - row <= kLanes ? &lanes[row % kLanes] : nullptr;
 }
 
 void Screen::trace(const View& view) {
@@ -982,8 +985,8 @@ void Screen::instruments() {
 		const Colour ground = here ? mix(p.bg2, p.inst[i], .13) : p.bg2;
 		rect(0, y0, OW, h, ground);
 		for (int a = laneCount % 48; a < 200; a += 48) { // the beats
-			const int x = T - (a * 11 + 11) / 12;
-			if (x > 0 && x < T)
+			const int x = T - 1 - laneColumns() + ((laneCount - a) * 8 + 10) / 11; // the first column of the beat's first row
+			if (a && laneCount >= a && x > 0 && x < T)
 				rect(x, y0, 1, h, p.band);
 		}
 		auto on = [&](int x, int k) -> const LaneRow::Note* {

@@ -237,8 +237,8 @@ for r in L['BEDS']:
     floor(*r, -6, PIT)
 for r in L['DISPLAYS']:
     floor(*r, -2.4, GLASS)
-for x, y, w, h, latch in L['KEYS']:
-    key(x, y, w, h, SALMON if latch else CREAM)
+for x, y, w, h, salmon in L['KEYS']:
+    key(x, y, w, h, SALMON if salmon else CREAM)
 for j in L['JACKS']:
     jack(*j)
 
