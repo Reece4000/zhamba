@@ -16,7 +16,7 @@ Loading and removing a sample can be undone.
 
 The display shows the sound. Each slice has a colour and a number, and lights up while it plays.
 
-The line over the sound is the envelope. Every note that sounds is a dot on it, in the colour of its slice, and a line in the sound shows where the note is playing.
+The line over the sound is the envelope. Every note that sounds is a dot on it, in the colour of its slice (notes at the same point share one dot), and a line in the sound shows where the note is playing.
 
 - Without SLICE, drag START and END. Hold Ctrl (Cmd on Mac) for small steps.
 - Hold the mouse button on a slice, or on the sound, to hear it.

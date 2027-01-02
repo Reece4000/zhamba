@@ -99,29 +99,34 @@ TEST(screen_every_note_is_on_the_envelope) {
 	s.draw(v);
 	for (int k = 0; k < 4; k++)
 		CHECK_EQ(dots(s.colourOf(v.notes[k])), 1);
-	for (float sustain : {0.f, .5f, 1.f}) // the notes of a chord are all at one place of it, and still there are as many dots, wherever the line is
+	for (float sustain : {0.f, .5f, 1.f}) // the notes of a chord are all at one place: they are one dot on the line, as a single note there would be
 		for (const Envelope::Stage stage : stages)
 			for (int n : {3, 8}) {
 				v.envelope.sustain = sustain;
 				v.notes.clear();
 				for (int k = 0; k < n; k++)
 					v.notes.push_back({.3f, .5f, -1, k, stage, .5f});
-				std::rotate(v.notes.begin(), v.notes.begin() + 1, v.notes.end());
+				std::rotate(v.notes.begin(), v.notes.begin() + 1, v.notes.end()); // the one that was struck last is the last
 				s.draw(v);
-				auto places = [&] { // by voice
-					std::vector<int> at(n);
-					const std::vector<Colour> w = wave(s);
-					for (const View::Note& q : v.notes)
-						at[q.voice] = (int) (std::find(w.begin() + 30 * layout::WAVE_W, w.end(), s.colourOf(q)) - w.begin());
-					return at;
-				};
-				const std::vector<int> first = places();
 				for (int k = 0; k < n; k++)
-					CHECK_EQ(dots(s.colourOf(v.notes[k])), 1);
-				std::rotate(v.notes.begin(), v.notes.begin() + 1, v.notes.end());
+					CHECK_EQ(dots(s.colourOf(v.notes[k])), k == n - 1 ? 1 : 0);
+				const std::vector<Colour> chord = wave(s);
+				v.notes.erase(v.notes.begin(), v.notes.end() - 1);
 				s.draw(v);
-				CHECK(places() == first); // whichever was struck last, each keeps its place
+				const std::vector<Colour> one = wave(s);
+				int others = 0; // all that differs are the other notes' lines in the wave, each one column wide
+				for (int y = 30; y < layout::WAVE_H; y++)
+					for (int x = 0; x < layout::WAVE_W; x++)
+						others += chord[y * layout::WAVE_W + x] != one[y * layout::WAVE_W + x];
+				CHECK(others <= layout::WAVE_H);
 			}
+	v.envelope.sustain = .5f; // struck one after the other, they stand apart along it
+	v.notes.clear();
+	for (int k = 0; k < 4; k++)
+		v.notes.push_back({.3f, .5f, -1, k, Envelope::DECAY, .2f + .2f * k});
+	s.draw(v);
+	for (int k = 0; k < 4; k++)
+		CHECK_EQ(dots(s.colourOf(v.notes[k])), 1);
 }
 TEST(screen_the_dot_moves) { // through each stage, and on through the sustain
 	View v = viewOf(sound(4000, [](int) { return 0.; }));

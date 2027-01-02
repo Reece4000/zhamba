@@ -338,8 +338,14 @@ void Engine::resetTracks(const int* rows) {
 			continue;
 		t.on = true;
 		t.song = start.songRow;
-		if (start.mode == PLAY_SONG)
+		if (start.mode == PLAY_SONG) {
 			beginChain(t, start.songRow);
+			if (t.on && i == start.track && t.chain < kChains && b()[Song::chain(t.chain, start.at)] != kNone)
+				enterChain(t, t.chain, start.at);
+			else // where it would be by then, which is in a later chain if its own is shorter
+				for (int k = 0; t.on && k < start.at; k++)
+					nextInSong(t);
+		}
 		else if (start.mode == PLAY_CHAIN)
 			enterChain(t, start.chain, start.at);
 		else
@@ -368,7 +374,7 @@ void Engine::play(PlayMode m, int track, int songRow, int chain, int at) {
 	start.track = clamp<int>(track, 0, kTracks - 1);
 	start.songRow = clamp<int>(songRow, 0, kSongRows - 1);
 	start.chain = clamp<int>(chain, 0, kChains - 1);
-	start.at = clamp<int>(at, 0, (m == PLAY_CHAIN ? kSteps : kPhrases) - 1);
+	start.at = clamp<int>(at, 0, (m == PLAY_PHRASE ? kPhrases : kSteps) - 1);
 	loadDefaults();
 	resetTracks();
 	run();
@@ -393,8 +399,7 @@ void Engine::cue(int bits, int row, bool atOnce) {
 		if (!any)
 			return;
 		stop();
-		start.mode = PLAY_SONG;
-		start.songRow = row;
+		toSong(row);
 		loadDefaults();
 		resetTracks(rows);
 		return run();
@@ -415,14 +420,21 @@ void Engine::cue(int bits, int row, bool atOnce) {
 	}
 }
 
+// From here on the song plays. With a row, that is where it begins from now on.
+void Engine::toSong(int row) {
+	if (start.mode != PLAY_SONG || row >= 0)
+		start.at = 0;
+	mode = start.mode = PLAY_SONG;
+	if (row >= 0)
+		start.songRow = row;
+}
+
 // A track goes where it was sent.
 void Engine::take(int n) {
 	Track& t = tracks[n];
 	const Cue q = cues[n];
 	cues[n] = Cue();
-	mode = start.mode = PLAY_SONG;
-	if (q.together && q.row >= 0)
-		start.songRow = q.row;
+	toSong(q.together ? q.row : -1);
 	if (!t.on)
 		clearTrack(t);
 	t.delay = t.wait = t.row = 0;
@@ -529,10 +541,10 @@ void Engine::rewind() {
 		rows[n] = q.isOn() ? q.row : inSong && tracks[n].on ? (live ? tracks[n].song : start.songRow) : -1;
 		own = own || q.isOn() || (live && rows[n] >= 0);
 		if (q.isOn())
-			start.mode = mode = PLAY_SONG;
-		if (q.together && q.row >= 0)
-			start.songRow = q.row;
+			toSong(q.together ? q.row : -1);
 	}
+	if (own) // each at the top of its chain
+		start.at = 0;
 	resetTracks(own ? rows : nullptr);
 	left = own; // if nothing is left to play
 	phase = 0.;
@@ -641,6 +653,12 @@ void Engine::nextPhrase(Track& t, int row) {
 		std::memset(t.back, 0, sizeof t.back);
 		return;
 	}
+	nextInSong(t);
+}
+
+// A phrase further in the chain, or in the song: after the end of its block comes the block's first row.
+void Engine::nextInSong(Track& t) {
+	const int n = (int) (&t - tracks);
 	t.chainRow++;
 	if (t.chainRow >= kSteps || t.chain >= kChains || b()[Song::chain(t.chain, t.chainRow)] == kNone) {
 		t.chainRow = 0;

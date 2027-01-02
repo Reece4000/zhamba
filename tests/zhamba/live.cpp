@@ -1,4 +1,5 @@
 // Live mode and cues: tracks that go to a row of the song when it is their time.
+#include <array>
 #include "rig.hpp"
 #include "random.hpp"
 #include <algorithm>
@@ -78,6 +79,54 @@ TEST(cue_from_a_chain_or_a_phrase_that_loops) {
 	CHECK(r.engine.playMode() == PLAY_SONG);
 	CHECK_EQ(places(r), (Ints{2, 2, 2}));
 	CHECK_EQ(r.at(2), (Times{PHRASE}));
+}
+
+// Shift and Play on CHAIN begin the song at a phrase further on. Then everything sounds as it would from there if the song had played from that row's top.
+TEST(song_begins_at_a_phrase_of_the_chain) {
+	// track 0: chains of three and two phrases; track 1: of one, one and two, so that it is in another row by then; track 2: one that repeats; track 3: nothing in that row
+	const std::vector<std::string> lines = {"SONG 01 00 02 05 --", "SONG 02 01 03 -- 06", "SONG 03 -- 04 -- --", "CHAIN 00 00 00 00", "CHAIN 00 01 01 00", "CHAIN 00 02 02 00", "CHAIN 01 00 03 00", "CHAIN 01 01 04 00", "CHAIN 02 00 05 00", "CHAIN 03 00 06 00",
+		"CHAIN 04 00 07 00", "CHAIN 04 01 08 00", "CHAIN 05 00 09 00", "CHAIN 05 01 0A 00", "CHAIN 06 00 0B 00", "PHRASE 00 00 C-4 64 00", "PHRASE 01 01 D-4 64 00", "PHRASE 02 02 E-4 64 00", "PHRASE 03 03 F-4 64 00", "PHRASE 04 04 G-4 64 00", "PHRASE 05 05 C-4 64 01",
+		"PHRASE 06 06 D-4 64 01", "PHRASE 07 07 E-4 64 01", "PHRASE 08 08 F-4 64 01", "PHRASE 09 09 C-4 64 02", "PHRASE 0A 0A D-4 64 02", "PHRASE 0B 00 C-4 64 03"};
+	const auto heard = [](const Rig& r, long from) {
+		std::vector<std::array<long, 3>> all;
+		for (const Rig::Hit& h : r.hits)
+			if (h.at >= from)
+				all.push_back({{h.at - from, h.inst, std::lround(h.volts * 12)}});
+		return all;
+	};
+	for (int at = 0; at < 3; at++) {
+		Rig whole(lines), part(lines);
+		whole.playSong(1).run((8 + at) * PHRASE);
+		part.engine.play(PLAY_SONG, 0, 1, 0, at);
+		part.run(8 * PHRASE);
+		CHECK(heard(part, 0) == heard(whole, at * PHRASE));
+		CHECK(heard(part, 0).size() >= 20);
+		// and a reset goes back to that same place
+		Rig again(lines);
+		const long R = 3 * PHRASE + STEP * 5 + 100;
+		again.before = [&](long t) { again.in.reset = t >= R && t < R + 48 ? 10.f : 0.f; };
+		again.engine.play(PLAY_SONG, 0, 1, 0, at);
+		again.run(R + 4 * PHRASE);
+		part.hits.erase(std::remove_if(part.hits.begin(), part.hits.end(), [](const Rig::Hit& h) { return h.at >= 4 * PHRASE - STEP; }), part.hits.end());
+		std::vector<std::array<long, 3>> after = heard(again, R);
+		after.resize(std::min(after.size(), part.hits.size()));
+		CHECK(after == heard(part, 0));
+	}
+}
+
+// What was begun as a phrase or a chain leaves nothing behind that the song would begin at.
+TEST(song_after_a_phrase_begins_at_the_top) {
+	Rig r(song());
+	r.before = [&](long t) { r.in.reset = t >= 2 * PHRASE + 500 && t < 2 * PHRASE + 548 ? 10.f : 0.f; };
+	r.phrase(4, 1).run(STEP * 3);
+	r.engine.cue(2, 2); // one track alone
+	r.run(2 * PHRASE);
+	CHECK(r.engine.playMode() == PLAY_SONG);
+	Rig top(song());
+	top.playSong().run(STEP * 3 - 500);
+	CHECK_EQ(places(r), places(top));
+	for (int n = 0; n < kTracks; n++)
+		CHECK_EQ(r.engine.track(n).chainRow, top.engine.track(n).chainRow);
 }
 
 TEST(live_tracks_play_for_themselves) {

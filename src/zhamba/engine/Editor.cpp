@@ -1365,8 +1365,12 @@ void Editor::play(bool song) {
 		return message(Message::STOP);
 	if (live && (song || screen == SCREEN_PROJECT))
 		return message(Message::CUE, 1 << track, row);
-	if (song || screen == SCREEN_SONG || screen == SCREEN_PROJECT)
-		message(Message::PLAY, PLAY_SONG, 0, row);
+	if (song || screen == SCREEN_SONG || screen == SCREEN_PROJECT) {
+		// from the other screens at the phrase where the cursor is in the chain, if that chain is the one in the song
+		const int r = cursors[SCREEN_CHAIN].row;
+		const bool inChain = screen != SCREEN_SONG && screen != SCREEN_PROJECT && at(Song::row(row, track)) == chain && at(Song::chain(chain, r)) != kNone;
+		message(Message::PLAY, PLAY_SONG, track, row, chain, inChain ? r : 0);
+	}
 	else if (screen == SCREEN_CHAIN)
 		message(Message::PLAY, PLAY_CHAIN, track, row, chain, cursor().row); // from the phrase at the cursor
 	else

@@ -1,4 +1,5 @@
 // What the displays show, read back from the picture itself.
+#include "../../src/zhamba/ui/Example.hpp"
 #include "../../src/zhamba/ui/Font.hpp"
 #include "../../src/zhamba/ui/Layout.hpp"
 #include "../../src/zhamba/ui/Screen.hpp"
@@ -781,4 +782,29 @@ TEST(the_command_list_takes_clicks_and_hides_the_rest) {
 	look.draw();
 	CHECK_EQ(look.places(Screen::Hit::PICK).size(), 0u);
 	CHECK(look.places(Screen::Hit::CELL).size() > 16);
+}
+
+// The browser's picture and the Library's are drawn once, from a widget without a module.
+TEST(screen_the_example_is_full_and_always_the_same) {
+	Screen one, two, empty;
+	const Example a(one), b(two);
+	CHECK(a.view.playing);
+	CHECK(a.view.mode == PLAY_SONG);
+	one.draw(a.editor, a.view, 1000.);
+	two.draw(b.editor, b.view, 1000.);
+	Document nothing;
+	empty.draw(Editor(nothing), View(), 1000.);
+	CHECK(std::equal(one.pixels(), one.pixels() + SW * SH, two.pixels()));
+	int sounding = 0;
+	for (const View::VoiceView& v : a.view.voices)
+		sounding += v.trig > 0;
+	CHECK_EQ(sounding, 12); // every instrument has played
+	for (int d = 0; d < kDisplays; d++) { // and every display has something to say, except the two inputs with nothing patched
+		const Area& v = kViews[d];
+		int other = 0;
+		for (int y = v.y; y < v.y + v.h; y++)
+			for (int x = v.x; x < v.x + v.w; x++)
+				other += one.pixels()[y * SW + x] != empty.pixels()[y * SW + x];
+		CHECK_EQ(other > v.w * v.h / 50, d != 2 && d != 3);
+	}
 }

@@ -1,6 +1,7 @@
 // The tracker. The audio thread plays; everything that has to do with editing belongs to the window's thread.
 #include "Drawing.hpp"
 #include "Link.hpp"
+#include "ui/Example.hpp"
 using namespace zhamba;
 
 const char* const kLogicNames[kLogicJacks] = {"MIN", "MAX", "DIFF", "S&H", "AND", "OR", "XOR", "X>Y"};
@@ -508,19 +509,19 @@ struct TimeSlider : ui::Slider {
 
 struct ZhambaWidget : app::ModuleWidget {
 	ZhambaModule* tracker = nullptr;
-	// for the module browser: an empty song, standing still
-	Document blank;
-	Editor still{blank};
-	View nothing;
+	std::unique_ptr<Example> example; // where there is no module
 
 	Displays* displays;
-	const Editor& editor() const { return tracker ? tracker->editor : still; }
+	const Editor& editor() const { return tracker ? tracker->editor : example->editor; }
+	const View& view() const { return tracker ? tracker->view : example->view; }
 
 	explicit ZhambaWidget(ZhambaModule* m) : tracker(m) {
 		using namespace layout;
 		setModule(m);
 		box.size = math::Vec(kWidth, kHeight);
 		addChild(displays = new Displays(this));
+		if (!m)
+			example.reset(new Example(displays->screen));
 		for (int i = 0; i < kKeys; i++) {
 			KeyCap* k = createParam<KeyCap>(math::Vec(kKeyCaps[i].x - 1.5f, kKeyCaps[i].y - 1.5f), m, kKeyOrder[i]);
 			k->box.size = math::Vec(kKeyCaps[i].w + 3.f, kKeyCaps[i].h + 3.f);
@@ -627,13 +628,12 @@ void Displays::draw(const DrawArgs& args) {
 void Displays::drawLayer(const DrawArgs& args, int layer) {
 	if (layer != 1)
 		return;
-	ZhambaModule* m = face->tracker;
-	screen.draw(face->editor(), m ? m->view : face->nothing, system::getTime() * 1000.);
+	screen.draw(face->editor(), face->view(), system::getTime() * 1000.);
 	drawHalo(args.vg);
 	for (const layout::Rect& d : layout::kDisplay)
 		drawGlass(args.vg, toRect(d), screen.colours().bg);
 	pixels.draw(args.vg, screen.pixels(), math::Vec(layout::SX, layout::SY));
-	lamps.update(face->editor(), m ? m->view : face->nothing, system::getTime() * 1000.);
+	lamps.update(face->editor(), face->view(), system::getTime() * 1000.);
 	drawLamps(args.vg);
 }
 

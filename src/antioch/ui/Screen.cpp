@@ -296,16 +296,8 @@ void Screen::drawEnvelope(const View& v) {
 					if (y >= 0 && y < H)
 						c.dot(x, y, blend(c.at(x, y), bg, .6f));
 		}
-	std::vector<std::pair<int, int>> dots;
-	auto isFree = [&](int x, int y) {
-		for (const std::pair<int, int>& o : dots)
-			if (std::abs(o.first - x) < 6 && std::abs(o.second - y) < 6)
-				return false;
-		return true;
-	};
-	std::vector<View::Note> notes = v.notes;
-	std::sort(notes.begin(), notes.end(), [](const View::Note& one, const View::Note& other) { return one.voice < other.voice; }); // so that each keeps its place
-	for (const View::Note& n : notes) {
+	// The one that was struck last is drawn last. Notes at the same place, as those of a chord, are one dot.
+	for (const View::Note& n : v.notes) {
 		const float part = std::max(0.f, std::min(1.f, n.done));
 		float at;
 		switch (n.stage) {
@@ -315,13 +307,7 @@ void Screen::drawEnvelope(const View& v) {
 			case Envelope::RELEASE: at = a + d + s + part * r; break;
 			default: continue;
 		}
-		int x = std::max(3, std::min((int) W - 4, (int) at)), y = ys[x];
-		// The notes of a chord are all at the same place. The first is on the line, and the others stand below it, or above where there is no room.
-		for (int k = 1; k < 2 * tall / 6 && !isFree(x, y); k++) {
-			const int down = ys[x] + 6 * k, up = ys[x] - 6 * k;
-			y = down <= foot && isFree(x, down) ? down : up >= top && isFree(x, up) ? up : y;
-		}
-		dots.push_back({x, y});
+		const int x = std::max(3, std::min((int) W - 4, (int) at)), y = ys[x];
 		const Colour own = colourOf(n);
 		c.rect(x - 3, y - 2, 7, 5, bg);
 		c.rect(x - 2, y - 3, 5, 7, bg);

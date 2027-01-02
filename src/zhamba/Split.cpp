@@ -60,7 +60,7 @@ struct SplitWidget : app::ModuleWidget {
 	SplitModule* splitter;
 	std::shared_ptr<Pictures> pictures;
 	app::PortWidget* in;
-	std::string from; // what the display says
+	std::string from = "INST 0"; // what the display says; this where there is no module
 	int theme = 0;
 
 	explicit SplitWidget(SplitModule* m) : words(W * H), splitter(m) {

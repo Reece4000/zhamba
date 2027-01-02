@@ -492,6 +492,42 @@ TEST(editor_plays) {
 	d.tap("P");
 	CHECK_EQ((int) d.sent.back().type, (int) Message::STOP);
 }
+TEST(editor_plays_the_song_from_the_chain) {
+	Desk d;
+	d.doc.set(Song::row(2, 1), 5);
+	for (int r = 0; r < 3; r++) // a chain of three phrases, and another one
+		d.doc.set(Song::chain(5, r), r);
+	d.doc.set(Song::chain(6, 0), 3);
+	d.ed.go(SCREEN_SONG);
+	d.ed.track = 1;
+	d.at(1, 1).tap("D"); // to row 2 of track 1
+	CHECK_EQ((int) d.ed.chain, 5);
+	d.ed.go(SCREEN_CHAIN);
+	d.at(2, 0);
+	const auto plays = [&] {
+		d.sent.clear();
+		d.hold('S', "P");
+		const Message& m = d.sent.back();
+		return Ints{m.type, m.a, m.b, m.c, m.d, m.e};
+	};
+	const auto from = [](int at) { return Ints{Message::PLAY, PLAY_SONG, 1, 2, 5, at}; };
+	for (ScreenId s : {SCREEN_CHAIN, SCREEN_PHRASE, SCREEN_GROOVE, SCREEN_INST, SCREEN_MODS, SCREEN_TABLE}) { // at the chain's place
+		d.ed.go(s);
+		CHECK_EQ(plays(), from(2));
+	}
+	for (ScreenId s : {SCREEN_PROJECT, SCREEN_SONG}) { // at the top
+		d.ed.go(s);
+		CHECK_EQ(plays(), from(0));
+	}
+	d.ed.go(SCREEN_CHAIN);
+	d.at(7, 0); // nothing is there
+	CHECK_EQ(plays(), from(0));
+	d.at(1, 0);
+	CHECK_EQ(plays(), from(1));
+	d.ed.chain = 6; // a chain that isn't the one in the song
+	d.at(0, 0);
+	CHECK_EQ(plays(), (Ints{Message::PLAY, PLAY_SONG, 1, 2, 6, 0}));
+}
 
 TEST(editor_a_recording_is_one_edit) {
 	Desk d;

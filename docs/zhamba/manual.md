@@ -296,7 +296,7 @@ To copy an instrument's settings, press <kbd>SHIFT</kbd> + <kbd>OPTION</kbd> on 
 | To do this | Press |
 | --- | --- |
 | Start or stop what is on the screen: the song or the chain from the row the cursor is on, or the phrase | <kbd>PLAY</kbd> |
-| Play the song from the row the cursor is on in SONG | <kbd>SHIFT</kbd> + <kbd>PLAY</kbd> |
+| Play the song from the row the cursor is on in SONG. On other screens than SONG and PROJECT, it starts at the phrase the cursor is on in CHAIN | <kbd>SHIFT</kbd> + <kbd>PLAY</kbd> |
 | Mute this track while you hold the keys | <kbd>OPTION</kbd> + <kbd>SHIFT</kbd> |
 | Mute this track and leave it muted | <kbd>OPTION</kbd> + <kbd>SHIFT</kbd>, then release <kbd>OPTION</kbd> first |
 | Solo this track | <kbd>OPTION</kbd> + <kbd>PLAY</kbd>. Release <kbd>OPTION</kbd> first to keep it |
@@ -306,6 +306,8 @@ To copy an instrument's settings, press <kbd>SHIFT</kbd> + <kbd>OPTION</kbd> on 
 | Unmute all tracks | <kbd>SHIFT</kbd> + <kbd>OPTION</kbd> + <kbd>PLAY</kbd> |
 | Play the instrument, on INST, MODS and TABLE | <kbd>EDIT</kbd> + <kbd>PLAY</kbd> |
 | Start or stop [recording](#recording-from-a-keyboard), on the other screens | <kbd>EDIT</kbd> + <kbd>PLAY</kbd> |
+
+When the song starts at a phrase further down a chain, every other track starts where it would be by then. A track with a shorter chain is already in its next one.
 
 ## Live mode
 
