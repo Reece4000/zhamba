@@ -1,5 +1,9 @@
 # Antioch manual
 
+Antioch is a sampler for VCV Rack with eight voices. It plays a whole sound, or cuts it into slices. It comes with version 2.1.0 of the plugin.
+
+<img src="img/panel.jpg" width="675" alt="Antioch, with a drum loop cut into six slices">
+
 ## Files
 
 Drop a file anywhere on the module, or press LOAD. WAV, AIFF, FLAC, MP3 and Ogg Vorbis can be read, mono or stereo, at any sample rate. A sample that is replaced while it plays fades out.

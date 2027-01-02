@@ -33,7 +33,7 @@ Separate jacks for the eight signals of an instrument output. V/OCT, gate and ve
 
 ## Antioch
 
-![Antioch](docs/antioch/antioch.jpg)
+![Antioch](docs/antioch/img/panel.jpg)
 
 - Eight voices.
 - Files by drag and drop: WAV, AIFF, FLAC, MP3 and Ogg Vorbis.
