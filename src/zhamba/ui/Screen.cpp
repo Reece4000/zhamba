@@ -976,7 +976,7 @@ void Screen::instruments() {
 	const int T = PAST, h = ROW - 1;
 	rect(0, 0, OW, v.h, p.bg);
 	for (int i = 0; i < kInstruments; i++) {
-		const int y0 = 1 + i * ROW;
+		const int y0 = PAD + 1 + i * ROW;
 		const bool here = ed->inst == i;
 		const double all = isMutedInstrument(i) ? .4 : st->playing ? 1. : .55;
 		const Colour ground = here ? mix(p.bg2, p.inst[i], .13) : p.bg2;
@@ -1003,11 +1003,11 @@ void Screen::instruments() {
 		const int thick = voices > 1 ? 3 : 5; // so that the notes of a chord stand apart
 		const bool some = hi >= lo;
 		const double was = hasMiddle[i] ? middle[i] : some ? (lo + hi) / 2 : 0., to = some ? (lo + hi) / 2 : was;
-		const double scale = std::min(voices > 1 ? 36. : 18., (20. - thick) / std::max(.01, hi - lo));
+		const double scale = std::min(voices > 1 ? 36. : 18., (h - 6. - thick) / std::max(.01, hi - lo));
 		middle[i] = std::fabs(to - was) < .01 ? to : was + (to - was) * .12;
 		hasMiddle[i] = true;
 		if (!some)
-			rect(0, y0 + 12, T, 1, p.band);
+			rect(0, y0 + h / 2 - 1, T, 1, p.band);
 		for (int k = 0; k < voices; k++)
 			for (int x = 0; x < T; x++) {
 				const LaneRow::Note* l = on(x, k);
@@ -1019,7 +1019,7 @@ void Screen::instruments() {
 					before = on(x - 1 - ++d, k);
 				if (before && !d)
 					continue; // a gap of one pixel before the next note
-				const int y = (int) clamp(y0 + 12 - thick / 2 - nearest((l->pitch - middle[i]) * scale), y0 + 1, y0 + h - 1 - thick);
+				const int y = (int) clamp(y0 + h / 2 - 1 - thick / 2 - nearest((l->pitch - middle[i]) * scale), y0 + 1, y0 + h - 1 - thick);
 				const bool start = d < (before ? 3 : 2) && (!before || before->trig != l->trig);
 				rect(x, y, 1, thick, tone(ground, p.inst[i], start ? 1.12 : std::min(1.f, l->level), all));
 			}
@@ -1030,10 +1030,10 @@ void Screen::instruments() {
 			s = trimmed(s.substr(0, s.size() - 1));
 		if (sounds)
 			rect(OW - 11, y0, 11, h, p.inst[i]);
-		big(hex1(i), OW - 9, y0 + 9, sounds ? p.bg : tone(ground, p.inst[i], here ? 1. : .8, 1.)); // its number: filled while it sounds
-		small(s, NAMES, y0 + (played ? 5 : 10), here ? p.ink : p.mid);
+		big(hex1(i), OW - 9, y0 + 8, sounds ? p.bg : tone(ground, p.inst[i], here ? 1. : .8, 1.)); // its number: filled while it sounds
+		small(s, NAMES, y0 + (played ? 4 : 9), here ? p.ink : p.mid);
 		if (played) // the note that sounds, or the last one
-			small(noteName((uint8_t) clamp(nearest(kMiddleC + q.out[CH_PITCH] * 12.), 0, kNotes - 1)), NAMES, y0 + 15, sounds ? p.inst[i] : p.num);
+			small(noteName((uint8_t) clamp(nearest(kMiddleC + q.out[CH_PITCH] * 12.), 0, kNotes - 1)), NAMES, y0 + 14, sounds ? p.inst[i] : p.num);
 		hit(0, y0, OW, ROW, Hit::INSTRUMENT, i, 0);
 	}
 }
@@ -1058,7 +1058,7 @@ void Screen::source(int i) {
 
 // The last sixteen steps of X and Y as lines, and under them when each result was high. Below stand their jacks, in the same order.
 void Screen::logic() {
-	enum { T = 84, TOP = 70, LINE = 16, SPAN = 192 };
+	enum { T = 84, TOP = 64, LINE = 14, SPAN = 192 };
 	static const char* const names[kResults] = {"AND", "OR", "XOR", "X>Y"};
 	const int W = v.w, X1 = W - 11;
 	const double all = st->playing ? 1. : .6;
@@ -1112,7 +1112,7 @@ void Screen::logic() {
 				continue;
 			const bool was = before && before->on[i], fresh = !was || before->strikes[i] != l->strikes[i];
 			if (!fresh || !was) // a gap of one pixel before the next one
-				rect(x, TOP + 5 + i * LINE, 1, 7, mix(p.bg2, p.mark, (fresh ? 1. : .62) * all));
+				rect(x, TOP + 4 + i * LINE, 1, 7, mix(p.bg2, p.mark, (fresh ? 1. : .62) * all));
 		}
 	}
 	if (const LaneRow* l = at(T - 1)) { // their letters ride on the lines
@@ -1143,8 +1143,8 @@ void Screen::logic() {
 		const bool high = st->sources[k].on, read = t - readAt[k] < 130.;
 		if (high || read)
 			rect(X1, y, 11, LINE - 1, read ? p.inst[1] : p.mark);
-		big(hex1(k), X1 + 2, y + 3, high || read ? p.bg : p.mid);
-		small(names[i], T + 4, y + 4, high ? p.ink : p.mid);
+		big(hex1(k), X1 + 2, y + 2, high || read ? p.bg : p.mid);
+		small(names[i], T + 4, y + 3, high ? p.ink : p.mid);
 	}
 }
 

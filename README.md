@@ -45,7 +45,7 @@ Separate jacks for the eight signals of an instrument output. V/OCT, gate and ve
 
 ## Installation
 
-Add Lodoseq from the [VCV Library](https://library.vcvrack.com/Lodoseq). The version there is 2.0.0, with Zhamba and Zhamba Split. Antioch, chords and live mode come with 2.1.0. Until then, [build the plugin from source](docs/building.md).
+Add Lodoseq from the [VCV Library](https://library.vcvrack.com/Lodoseq). The version there is 2.0.0, and this page is about 2.1.0. Until that is in the Library, [build the plugin from source](docs/building.md).
 
 ## The repository
 

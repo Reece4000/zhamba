@@ -344,7 +344,7 @@ TEST(screen_instrument_number_is_filled_only_while_it_sounds) {
 	look.show(SCREEN_SONG);
 	const Area& v = kViews[DISPLAY_ROWS];
 	for (int i = 0; i < kInstruments; i++) {
-		const bool filled = look.count(v.x + v.w - 11, v.y + 1 + i * ROW, 11, 5, look.screen.colours().inst[i]) == 55;
+		const bool filled = look.count(v.x + v.w - 11, v.y + PAD + 1 + i * ROW, 11, 5, look.screen.colours().inst[i]) == 55;
 		CHECK_EQ(filled, i == 7);
 	}
 }
@@ -410,8 +410,9 @@ TEST(screen_logic_centre_draws_what_was_compared) {
 	for (int n = 0; n < 100; n++)
 		look.draw();
 	const Palette p = look.screen.colours();
+	const int line = 14, top = v.h - 1 - kResults * line; // the gates' rows, and where they begin
 	auto height = [&](Colour c) { // of the letter that rides on the line
-		for (int j = 0; j < 70; j++)
+		for (int j = 0; j < top; j++)
 			if (look.at(v.x + v.w - 1, v.y + j) == c)
 				return j;
 		return -1;
@@ -420,10 +421,9 @@ TEST(screen_logic_centre_draws_what_was_compared) {
 	CHECK(height(p.inst[2]) + 11 < height(p.inst[4]));
 	const char* const digits[kResults] = {"8", "9", "E", "F"};
 	for (int i = 0; i < kResults; i++) {
-		CHECK(look.written(digits[i], v.x + v.w - 9, v.y + 70 + 1 + i * 16 + 3));
-		CHECK_EQ(look.at(v.x + v.w - 11, v.y + 71 + i * 16) == p.mark, i == RESULT_MAX);
+		CHECK(look.written(digits[i], v.x + v.w - 9, v.y + top + 1 + i * line + 2));
+		CHECK_EQ(look.at(v.x + v.w - 11, v.y + top + 1 + i * line) == p.mark, i == RESULT_MAX);
 	}
-	CHECK_EQ(kViews[DISPLAY_LOGIC].h, 70 + kResults * 16 + 1);
 }
 TEST(lamps_show_the_sources_and_what_comes_of_them) {
 	Look look;

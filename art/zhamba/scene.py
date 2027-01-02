@@ -122,6 +122,7 @@ FRAME = surface('frame', '#E9B9A4', .4, coat=.1)  # around clock, run and reset
 CREAM = surface('cream', '#F6E3CD', .4, coat=.15, grain=(60., .06), print_='keys.png', ink='#4A1420')
 SALMON = surface('salmon', '#E58B73', .4, coat=.15, grain=(60., .06), print_='keys.png', ink='#4A1420')
 NICKEL = surface('nickel', '#E9E4DE', .13, 1.)
+STEEL = surface('steel', '#CFC9C4', .3, 1.)
 DARK = surface('dark', '#0A0608', .45)
 HOLE = surface('hole', '#020102', .9)
 PLAIN = surface('ring', '#EBD3BC', .38, coat=.2)
@@ -301,6 +302,25 @@ for i, r in enumerate(L['KEYS']):
 for j in L['JACKS']:
     jack(*j)
 letter(*L['Z'])
+
+
+def screw(x, y):
+    """A button head with a hexagonal socket."""
+    n, where = 96, at(x, y)
+
+    def ring(r, z, six):
+        out = []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            q = r / math.cos(a % (math.pi / 3) - math.pi / 6) if six else r
+            out.append((q * math.cos(a + .4), -q * math.sin(a + .4), z))
+        return out
+    thing('screw', loft([ring(*k) for k in ((5.4, -.1, 0), (5.4, .9, 0), (5.15, 1.7, 0), (4.6, 2.3, 0), (3.6, 2.7, 0), (2.5, 2.8, 1), (2.3, 2.6, 1), (2.3, .5, 1))], False, False), STEEL, where, 35)
+    thing('socket', lathe([(3, .5), (2.9, .55)], shut=True), DARK, where)
+
+
+for k in L['SCREWS']:
+    screw(*k)
 
 
 def knob(x, y):

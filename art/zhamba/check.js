@@ -17,13 +17,15 @@ const ALONE = {
   'splitter jack|centre': 'level lines: eight at equal distances, three to four rows, so that every third is level with a row; upright: it stands in its bay as the outputs stand in theirs',
   'pattern display|bottom': 'the keys\' jacks need the room: more than twice as far from the display as from their keys',
   'input jack|centre': 'at the left edge of its column',
-  'key bed|top': 'BY under its jacks; it is as high as the bar at the top',
+  'key bed|top': 'BY under its jacks; it is as high as the bar at the top, less one pixel',
+  'splitter bay|bottom': 'as far under its last jack as its top is over the first',
 };
 const NEAR = {
   'row|splitter jack': 'the line between two rows, faint and within the display, with the jacks between: from those the splitter\'s are level or 9 away',
   'pattern display|row': 'an edge and the middle of a row, where there is no line to see; the lines between the rows are 9 and 18 away',
   'jack|pattern display': 'the same: the middle of a jack, whose ring is 11 away from it',
-  'key bed|row': 'BY under the jacks, which are level with a row; the line between two rows lies within the display and is faint',
+  'row|splitter bay': 'an edge and the middle of a row, where there is no line to see',
+  'jack|splitter bay': 'an edge and the middle of a jack, whose ring is 11 away from it',
 };
 
 // ---- upright lines. rows from top to bottom; each thing: its name, and its lines
@@ -55,12 +57,14 @@ walk(rows, i => [[1, 3], [0, 2, 3], [1, 3], [2, 1, 0]][i], 'upright'); walk(cols
 for (const k of [...Object.keys(ALONE), ...Object.keys(NEAR)]) { n++; if (!used.has(k)) fault('a reason that nothing needs:', k); }
 
 // ---- gaps
-same('left margin', L.PATTERN[0], G); same('right margin', L.W1 - end(L.BAY)[0], G); same('head', L.TOP0, G); for (const [w, b] of [['pattern', L.PATTERN], ['rows', L.ROWS], ['jacks', L.BAY], ['splitter', L.BAY2]]) same('starts on the line, ' + w, b[1], L.MAIN0); for (const [w, b] of [['keys', L.BEDS[0]], ['rows', L.ROWS], ['jacks', L.BAY]]) same('foot, ' + w, L.H - end(b)[1], G);
+same('left margin', L.PATTERN[0], G); same('right margin', L.W1 - end(L.BAY)[0], G); same('head', L.TOP0, L.RAIL); for (const [w, b] of [['pattern', L.PATTERN], ['rows', L.ROWS], ['jacks', L.BAY], ['splitter', L.BAY2]]) same('starts on the line, ' + w, b[1], L.MAIN0); for (const [w, b] of [['keys', L.BEDS[0]], ['rows', L.ROWS], ['jacks', L.BAY]]) same('foot, ' + w, L.H - end(b)[1], L.RAIL);
 same('logic to rows', L.ROWS[0] - L1, G); same('rows to jacks', L.BAY[0] - end(L.ROWS)[0], G); same('recess to tempo', L.TEMPO[0] - end(L.GROUP)[0], G); same('bar to displays', L.MAIN0 - L.TOP1, G); same('the splitter\'s margins', L.S0 - L.W1, L.W1 + L.W2 - L.S1);
 // ---- four columns from top to bottom: the input's jack and display, a part of the pattern, two keys
 same('they fill the pattern, left', L.COL(0), L.PATTERN[0]); same('and right', L.COL(3) + L.CW, end(L.PATTERN)[0]); const HEADS = [1, 4, 5, 6];
 for (let i = 0; i < 4; i++) { const c = L.COL(i), b = L.BEDS[i]; if (i > 1) same('equal steps ' + i, c - L.COL(i - 1), L.COL(1) - L.COL(0)); same('the jack starts it ' + i, L.INX(i) - R, c); same('the display ends it ' + i, end(L.INPUT(i))[0], c + L.CW); same('the keys start with it ' + i, b[0], c); same('the keys end with it ' + i, end(b)[0], c + L.CW); same('its letter leads the pattern\'s column ' + i, L.INPUT(i)[0] + IN, P0 + L.C[HEADS[i]]); }
-same('the recess starts with the instruments', L.GROUP[0], L.ROWS[0]); same('the tempo ends with them', end(L.TEMPO)[0], end(L.ROWS)[0]); for (const b of [L.GROUP, L.TEMPO, L.WINDOW]) { same('as high as A', b[1], L.INPUT(0)[1]); same('as high as A', b[3], L.INPUT(0)[3]); } same('the keys at the foot are as high as the bar', L.BEDS[0][3], L.INPUT(0)[3]);
+same('the recess starts with the instruments', L.GROUP[0], L.ROWS[0]); same('the tempo ends with them', end(L.TEMPO)[0], end(L.ROWS)[0]); for (const b of [L.GROUP, L.TEMPO, L.WINDOW]) { same('as high as A', b[1], L.INPUT(0)[1]); same('as high as A', b[3], L.INPUT(0)[3]); } ok('the keys at the foot are as high as the bar, within a pixel', Math.abs(L.BEDS[0][3] - L.INPUT(0)[3]) <= 1);
+// ---- the screws: on the holes of the rails, in strips with nothing else in them
+for (const [x, y] of L.SCREWS) { ok('a screw is beside its hole', (x - L.HP / 2) % L.HP === 0 && (y === L.HP / 2 || y === L.H - L.HP / 2)); ok('a screw is clear of the displays', L.RAIL - L.HP / 2 - 5.4 >= 3); } same('four screws on each panel', L.SCREWS.length, 8);
 // ---- from a jack to what belongs to it: BY, everywhere; and at least twice that to the next
 for (let i = 0; i < 4; i++) { same('jack to its display ' + i, L.INPUT(i)[0] - L.INX(i) - R, BY); if (i) ok('they read as pairs ' + i, L.INX(i) - R - end(L.INPUT(i - 1))[0] >= 2 * BY); }
 for (const [s, x, y0, , , , , how] of L.PRINT) { if (how !== 'left') continue; n++; const y = y0 + CAP / 2, j = L.JACKS.filter(([a]) => a < x).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0]; if (how !== 'left' || !eq(x - j[0] - R, BY) || !eq(y, j[1])) fault('word beside its jack', s, r2(x - j[0] - R), r2(y - j[1])); }
@@ -73,11 +77,11 @@ same('the dials stand in the middle, above and below', L.LY - L.TOP1, L.LOGIC[1]
 // ---- keys and their jacks, rows and jacks, the splitter
 same('jacks to their keys', L.BEDS[0][1] - L.KJ - R, BY); ok('and well away from the display', L.KJ - R - end(L.PATTERN)[1] >= 2 * BY); same('the keys\' jacks are level with an output', L.KJ, L.OUTY(10));
 for (let i = 0; i < 8; i++) { const k = L.KEY(i), b = L.BEDS[i >> 1]; same('jack over its key ' + i, L.KX(i), k[0] + k[2] / 2); same('keys, above and below ' + i, k[1] - b[1], end(b)[1] - end(k)[1]); if (i & 1) { same('keys, left and right ' + i, L.KEY(i - 1)[0] - b[0], end(b)[0] - end(k)[0]); same('as wide ' + i, k[2], L.KEY(i - 1)[2]); } }
-for (let i = 0; i < NINST; i++) same('jack level with its row ' + i, L.OUTY(i), L.ROWS[1] + IN + 1 + i * L.ROW + (L.ROW - 1) / 2); same('jacks, above and below', L.OUTY(0) - R - L.BAY[1], end(L.BAY)[1] - L.OUTY(NINST - 1) - R);
+for (let i = 0; i < NINST; i++) same('jack level with its row ' + i, L.OUTY(i), L.ROWS[1] + IN + L.PAD + 1 + i * L.ROW + (L.ROW - 1) / 2); same('jacks, above and below', L.OUTY(0) - R - L.BAY[1], end(L.BAY)[1] - L.OUTY(NINST - 1) - R);
 same('the splitter starts with jack 0', L.SPY(0), L.OUTY(0)); same('and ends with B', L.INY, L.OUTY(11)); for (let i = 2; i < 8; i++) same('its steps ' + i, L.SPY(i) - L.SPY(i - 1), L.SPY(1) - L.SPY(0)); for (let i = 0; i < 8; i++) { const d = Math.min(...many(NINST, k => Math.abs(L.SPY(i) - L.OUTY(k)))); ok('level with a jack, or clearly not ' + i, d < 1e-6 || d > 6); } same('the splitter\'s bay, above and below', L.SPY(0) - R - L.BAY2[1], end(L.BAY2)[1] - L.SPY(7) - R);
 // ---- the sixteen steps fill the main screen in whole pixels: over them the map and the heads, under them the line at the foot and nothing more
 same('whole steps', L.STEP, Math.round(L.STEP)); same('sixteen of them', L.LAST - L.FIRST, 16 * L.STEP); ok('no strip left over at the foot', L.VIEWS[5].h - (L.SAYS + 7) <= IN); for (const c of L.C) same('whole columns', c, Math.round(c)); same('pattern, left and right', L.C[0], L.VIEWS[5].w - L.END);
-L.VIEWS.forEach((v, i) => ['x', 'y', 'w', 'h'].forEach(k => same('whole pixels ' + i + k, v[k], Math.round(v[k])))); same('rows fill their display', L.VIEWS[6].h, 1 + NINST * L.ROW); ok('the picture covers every display', L.VIEWS.every(v => v.x >= 0 && v.y >= 0 && v.x + v.w <= L.SW && v.y + v.h <= L.SH));
+L.VIEWS.forEach((v, i) => ['x', 'y', 'w', 'h'].forEach(k => same('whole pixels ' + i + k, v[k], Math.round(v[k])))); same('rows fill their display', L.VIEWS[6].h, 2 * L.PAD + 1 + NINST * L.ROW); ok('the picture covers every display', L.VIEWS.every(v => v.x >= 0 && v.y >= 0 && v.x + v.w <= L.SW && v.y + v.h <= L.SH));
 for (const [x, y] of L.JACKS) ok('inside the panel', x - R >= 0 && y - R >= 0 && y + R <= L.H && x + R <= L.W1 + L.W2); L.JACKS.forEach((a, i) => L.JACKS.forEach((b, j) => { if (j > i) ok('jacks apart ' + i + ' ' + j, Math.hypot(a[0] - b[0], a[1] - b[1]) >= 2 * R + 3); }));
 for (const [k, w] of [...Object.entries(ALONE), ...Object.entries(NEAR)]) console.log('why ', k + ':', w);
 console.log(bad ? bad + ' of ' + n + ' off' : 'all ' + n + ' agree; ' + used.size + ' with a reason'); process.exit(bad ? 1 : 0);
